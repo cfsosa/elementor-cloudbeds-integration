@@ -11,18 +11,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+define( 'CBINT_PLUGIN_VERSION', '1.3.0' );
+define( 'CBINT_PLUGIN_FILE', __FILE__ );
+define( 'CBINT_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
+
 add_action( 'after_setup_theme', 'cbint_load' );
 function cbint_load() {
 	require_once( 'vendor/autoload.php' );
 	\Carbon_Fields\Carbon_Fields::boot();
 }
+require_once CBINT_PLUGIN_PATH . 'includes/bootstrap/class-module-loader.php';
+CBINT_Module_Loader::load();
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-posts.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-options.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-payments.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-booking.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-confirmation.php';
-define( 'CBINT_PLUGIN_VERSION', '1.3.0' );
-define( 'CBINT_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 
 
 
@@ -55,8 +59,6 @@ function cbint_engine_scripts() {
 	if ( ! $post || get_post_type( $post ) !== 'booking' ) {
 		return;
 	}
-
-	wp_localize_script( 'cbint-scripts', 'ajax_cbint', cbint_get_booking_script_context( $post->ID ) );
 
 	wp_enqueue_script( 'cbint-scripts' );
 }

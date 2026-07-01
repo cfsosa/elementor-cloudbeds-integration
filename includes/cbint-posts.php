@@ -25,24 +25,259 @@ add_action( 'init', function() {
 	]);
 });
 
+function cbint_get_booking_editor_post_id() {
+	if ( isset( $_GET['post'] ) ) {
+		return (int) wp_unslash( $_GET['post'] );
+	}
+
+	if ( isset( $_POST['post_ID'] ) ) {
+		return (int) wp_unslash( $_POST['post_ID'] );
+	}
+
+	return 0;
+}
+
+function cbint_get_booking_connection_selector_options() {
+	$options = [
+		'' => __( 'No connection selected', 'elementor-cloudbeds-integration' ),
+	];
+
+	$connections = get_posts(
+		[
+			'post_type'      => CBINT_Connection_Repository::POST_TYPE,
+			'post_status'    => [ 'publish', 'private', 'draft' ],
+			'posts_per_page' => -1,
+			'orderby'        => 'title',
+			'order'          => 'ASC',
+		]
+	);
+
+	foreach ( $connections as $connection_post ) {
+		if ( ! $connection_post instanceof WP_Post ) {
+			continue;
+		}
+
+		$connection = cbint_get_connection_service()->get_connection( $connection_post->ID, 'raw' );
+		$label      = sanitize_text_field( (string) $connection_post->post_title );
+
+		if ( ! empty( $connection['property_name'] ) ) {
+			$label .= ' (' . sanitize_text_field( (string) $connection['property_name'] ) . ')';
+		}
+
+		$options[ (string) $connection_post->ID ] = $label;
+	}
+
+	return $options;
+}
+
+function cbint_get_booking_connection_status_label( $status ) {
+	$options = cbint_get_connection_service()->get_status_options();
+	$status  = sanitize_key( (string) $status );
+
+	return isset( $options[ $status ] ) ? $options[ $status ] : $status;
+}
+
+function cbint_get_booking_connection_summary_html() {
+	$post_id = cbint_get_booking_editor_post_id();
+
+	if ( $post_id <= 0 || ! function_exists( 'cbint_get_booking_source' ) ) {
+		return '<p style="margin:0;">' . esc_html__( 'Save the booking to view connection details and shortcuts.', 'elementor-cloudbeds-integration' ) . '</p>';
+	}
+
+	$source = cbint_get_booking_source( $post_id );
+
+	if ( empty( $source['connection_id'] ) ) {
+		$message = ! empty( $source['has_legacy_credentials'] )
+			? __( 'This booking still has preserved legacy Cloudbeds data, but new configuration should use a reusable Cloudbeds connection.', 'elementor-cloudbeds-integration' )
+			: __( 'No Cloudbeds connection is assigned yet. New configuration should use a reusable connection.', 'elementor-cloudbeds-integration' );
+
+		return '<p style="margin:0 0 8px;">' . esc_html( $message ) . '</p>';
+	}
+
+	if ( empty( $source['connection_is_valid'] ) ) {
+		return '<p style="margin:0 0 8px;color:#b32d2e;">' . esc_html__( 'The selected Cloudbeds connection is invalid or no longer available.', 'elementor-cloudbeds-integration' ) . '</p>';
+	}
+
+	$rows = [
+		__( 'Connection', 'elementor-cloudbeds-integration' ) => (string) ( $source['connection_name'] ?? '' ),
+		__( 'Status', 'elementor-cloudbeds-integration' )     => cbint_get_booking_connection_status_label( $source['connection_status'] ?? '' ),
+		__( 'Property Name', 'elementor-cloudbeds-integration' ) => (string) ( $source['property_name'] ?? '' ),
+		__( 'Property ID', 'elementor-cloudbeds-integration' )   => (string) ( $source['property_id'] ?? '' ),
+		__( 'Auth Strategy', 'elementor-cloudbeds-integration' ) => (string) ( $source['connection_auth_strategy'] ?? '' ),
+	];
+
+	$html = '<table style="border-collapse:collapse;width:100%;">';
+
+	foreach ( $rows as $label => $value ) {
+		$html .= sprintf(
+			'<tr><th style="text-align:left;padding:4px 8px 4px 0;vertical-align:top;">%1$s</th><td style="padding:4px 0;">%2$s</td></tr>',
+			esc_html( $label ),
+			esc_html( $value )
+		);
+	}
+
+	$html .= '</table>';
+
+	return $html;
+}
+
+function cbint_get_booking_migration_summary_html() {
+	$post_id = cbint_get_booking_editor_post_id();
+
+	if ( $post_id <= 0 ) {
+		return '<p style="margin:0;">' . esc_html__( 'Save the booking to view migration status.', 'elementor-cloudbeds-integration' ) . '</p>';
+	}
+
+	$status_key     = (string) CBINT_Cloudbeds_Config::get_default( 'booking_migration_status_meta_key', '' );
+	$version_key    = (string) CBINT_Cloudbeds_Config::get_default( 'booking_migration_version_meta_key', '' );
+	$date_key       = (string) CBINT_Cloudbeds_Config::get_default( 'booking_migration_date_meta_key', '' );
+	$connection_key = (string) CBINT_Cloudbeds_Config::get_default( 'booking_migration_connection_meta_key', '' );
+	$error_key      = (string) CBINT_Cloudbeds_Config::get_default( 'booking_migration_error_meta_key', '' );
+
+	$status         = $status_key !== '' ? sanitize_text_field( (string) get_post_meta( $post_id, $status_key, true ) ) : '';
+	$version        = $version_key !== '' ? sanitize_text_field( (string) get_post_meta( $post_id, $version_key, true ) ) : '';
+	$date           = $date_key !== '' ? sanitize_text_field( (string) get_post_meta( $post_id, $date_key, true ) ) : '';
+	$connection_id  = $connection_key !== '' ? (int) get_post_meta( $post_id, $connection_key, true ) : 0;
+	$error_message  = $error_key !== '' ? sanitize_text_field( (string) get_post_meta( $post_id, $error_key, true ) ) : '';
+
+	if ( '' === $status && 0 === $connection_id ) {
+		return '<p style="margin:0;">' . esc_html__( 'No booking migration record has been stored for this booking yet.', 'elementor-cloudbeds-integration' ) . '</p>';
+	}
+
+	$rows = [
+		__( 'Migration Status', 'elementor-cloudbeds-integration' ) => $status !== '' ? $status : __( 'Not recorded', 'elementor-cloudbeds-integration' ),
+		__( 'Migration Version', 'elementor-cloudbeds-integration' ) => $version !== '' ? $version : '—',
+		__( 'Migration Date', 'elementor-cloudbeds-integration' ) => $date !== '' ? $date : '—',
+		__( 'Recorded Connection ID', 'elementor-cloudbeds-integration' ) => $connection_id > 0 ? (string) $connection_id : '—',
+	];
+
+	$html = '<table style="border-collapse:collapse;width:100%;">';
+
+	foreach ( $rows as $label => $value ) {
+		$html .= sprintf(
+			'<tr><th style="text-align:left;padding:4px 8px 4px 0;vertical-align:top;">%1$s</th><td style="padding:4px 0;">%2$s</td></tr>',
+			esc_html( $label ),
+			esc_html( $value )
+		);
+	}
+
+	$html .= '</table>';
+
+	if ( '' !== $error_message ) {
+		$html .= '<p style="margin:8px 0 0;color:#b32d2e;">' . esc_html( $error_message ) . '</p>';
+	}
+
+	return $html;
+}
+
+function cbint_get_booking_connection_actions_html() {
+	$post_id = cbint_get_booking_editor_post_id();
+
+	if ( $post_id <= 0 || ! function_exists( 'cbint_get_booking_source' ) ) {
+		return '<p style="margin:0;">' . esc_html__( 'Connection actions become available after the booking is saved.', 'elementor-cloudbeds-integration' ) . '</p>';
+	}
+
+	$source = cbint_get_booking_source( $post_id );
+
+	if ( empty( $source['connection_id'] ) || empty( $source['connection_is_valid'] ) ) {
+		$new_connection_url = admin_url( 'post-new.php?post_type=' . CBINT_Connection_Repository::POST_TYPE );
+
+		return sprintf(
+			'<p style="margin:0;"><a class="button button-secondary" href="%1$s">%2$s</a></p>',
+			esc_url( $new_connection_url ),
+			esc_html__( 'Create Cloudbeds Connection', 'elementor-cloudbeds-integration' )
+		);
+	}
+
+	$connection_id = (int) $source['connection_id'];
+	$links         = [];
+	$edit_url      = ! empty( $source['connection_edit_url'] ) ? (string) $source['connection_edit_url'] : get_edit_post_link( $connection_id, 'raw' );
+	$test_url      = CBINT_Connection_Admin::get_action_url( $connection_id, 'cbint_cloudbeds_test' );
+
+	if ( '' !== (string) $edit_url ) {
+		$links[] = sprintf(
+			'<a class="button button-secondary" href="%1$s">%2$s</a>',
+			esc_url( $edit_url ),
+			esc_html__( 'Edit Connection', 'elementor-cloudbeds-integration' )
+		);
+	}
+
+	if ( '' !== $test_url ) {
+		$links[] = sprintf(
+			'<a class="button button-secondary" href="%1$s">%2$s</a>',
+			esc_url( $test_url ),
+			esc_html__( 'Test Connection', 'elementor-cloudbeds-integration' )
+		);
+	}
+
+	if ( in_array( (string) ( $source['connection_status'] ?? '' ), [ 'not_configured', 'pending', 'expired', 'revoked', 'error' ], true ) ) {
+		$reconnect_url = CBINT_Connection_Admin::get_action_url( $connection_id, 'cbint_cloudbeds_reconnect' );
+
+		if ( '' !== $reconnect_url ) {
+			$links[] = sprintf(
+				'<a class="button button-secondary" href="%1$s">%2$s</a>',
+				esc_url( $reconnect_url ),
+				esc_html__( 'Reconnect', 'elementor-cloudbeds-integration' )
+			);
+		}
+	}
+
+	return '<p style="display:flex;gap:8px;flex-wrap:wrap;margin:0;">' . implode( '', $links ) . '</p>';
+}
+
+function cbint_set_booking_admin_notice( $message, $type = 'warning' ) {
+	update_user_meta(
+		get_current_user_id(),
+		'cbint_booking_admin_notice',
+		[
+			'type'    => sanitize_key( (string) $type ),
+			'message' => sanitize_text_field( (string) $message ),
+		]
+	);
+}
+
+function cbint_render_booking_admin_notice() {
+	$notice = get_user_meta( get_current_user_id(), 'cbint_booking_admin_notice', true );
+
+	if ( ! is_array( $notice ) || empty( $notice['message'] ) ) {
+		return;
+	}
+
+	delete_user_meta( get_current_user_id(), 'cbint_booking_admin_notice' );
+
+	printf(
+		'<div class="notice notice-%1$s is-dismissible"><p>%2$s</p></div>',
+		esc_attr( sanitize_key( (string) ( $notice['type'] ?? 'warning' ) ) ),
+		esc_html( (string) $notice['message'] )
+	);
+}
+
+add_action( 'admin_notices', 'cbint_render_booking_admin_notice' );
+
 // Register Carbon Fields
 add_action( 'carbon_fields_register_fields', function() {
+	$connection_meta_key = (string) CBINT_Cloudbeds_Config::get_default( 'legacy_booking_connection_meta_key', 'cbint_cloudbeds_connection_id' );
+
 	\Carbon_Fields\Container::make( 'post_meta', __( 'Booking Details' ) )
 	->where( 'post_type', '=', 'booking' )
 	->add_fields( [
-		\Carbon_Fields\Field::make( 'text', 'client_id', 'Client ID' )->set_required( true ),
+		\Carbon_Fields\Field::make( 'html', 'cbint_connection_heading', '' )
+		->set_html( '<h2 style="margin:0;">' . esc_html__( 'Cloudbeds Connection', 'elementor-cloudbeds-integration' ) . '</h2><p style="margin:8px 0 0;">' . esc_html__( 'Bookings should reference one reusable Cloudbeds connection. Legacy credential fields remain below only for backward compatibility during migration.', 'elementor-cloudbeds-integration' ) . '</p>' ),
 
-		\Carbon_Fields\Field::make( 'text', 'client_secret', 'Client Select' )->set_required( true ),
+		\Carbon_Fields\Field::make( 'select', $connection_meta_key, __( 'Cloudbeds Connection', 'elementor-cloudbeds-integration' ) )
+		->add_options( 'cbint_get_booking_connection_selector_options' )
+		->set_help_text( __( 'Select the reusable Cloudbeds connection for this booking. When selected, runtime authentication resolves through the connection first.', 'elementor-cloudbeds-integration' ) ),
 
-		\Carbon_Fields\Field::make( 'text', 'cbint_x_api_key', 'X-API-KEY' )->set_required( true ),
+		\Carbon_Fields\Field::make( 'html', 'cbint_connection_summary', '' )
+		->set_html( cbint_get_booking_connection_summary_html() ),
 
-		\Carbon_Fields\Field::make( 'text', 'refresh_token', 'Refresh Token' )->set_required( true ),
+		\Carbon_Fields\Field::make( 'html', 'cbint_connection_actions', '' )
+		->set_html( cbint_get_booking_connection_actions_html() ),
 
-		\Carbon_Fields\Field::make( 'text', 'access_token', '' )->set_attribute( 'readOnly', 'readonly' ),
+		\Carbon_Fields\Field::make( 'separator', 'cbint_migration_status_separator', __( 'Migration Status', 'elementor-cloudbeds-integration' ) ),
 
-		\Carbon_Fields\Field::make( 'text', 'token_expires', '' )->set_attribute( 'readOnly', 'readonly' ),
-
-		\Carbon_Fields\Field::make( 'text', 'cbint_hotel_id', 'Hotel ID' ),
+		\Carbon_Fields\Field::make( 'html', 'cbint_migration_summary', '' )
+		->set_html( cbint_get_booking_migration_summary_html() ),
 
 		\Carbon_Fields\Field::make( 'radio', 'cbint_redirect_type', 'Redirect Type' )
 		->set_options( [
@@ -98,62 +333,82 @@ add_action( 'carbon_fields_register_fields', function() {
 	]);
 });
 
-
-add_action( 'save_post', 'cb_codes_handler', 20, 3 );
 function cb_codes_handler( $post_id, $post, $update ) {
+	_deprecated_function( __FUNCTION__, '1.10.0', 'Connection-based admin lifecycle and explicit migration tooling' );
 
-	if ( $post->post_type !== 'booking' ) return;
-	if ( wp_is_post_autosave($post_id) || wp_is_post_revision($post_id) ) return;
-	api_access_token($post_id);
+	unset( $post_id, $post, $update );
 
+	return;
+}
+
+add_action( 'save_post_booking', 'cbint_validate_booking_connection_assignment', 100, 3 );
+
+function cbint_validate_booking_connection_assignment( $post_id, $post, $update ) {
+	$post_id = (int) $post_id;
+
+	if ( ! $post instanceof WP_Post || 'booking' !== $post->post_type ) {
+		return;
+	}
+
+	if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
+		return;
+	}
+
+	if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		return;
+	}
+
+	$meta_key      = (string) CBINT_Cloudbeds_Config::get_default( 'legacy_booking_connection_meta_key', 'cbint_cloudbeds_connection_id' );
+	$connection_id = 0;
+
+	if ( function_exists( 'carbon_get_post_meta' ) ) {
+		$connection_id = (int) carbon_get_post_meta( $post_id, $meta_key );
+	} else {
+		$connection_id = (int) get_post_meta( $post_id, $meta_key, true );
+	}
+
+	if ( $connection_id <= 0 ) {
+		return;
+	}
+
+	if ( ! cbint_get_connection_service()->is_connection( $connection_id ) ) {
+		delete_post_meta( $post_id, $meta_key );
+
+		if ( function_exists( 'carbon_set_post_meta' ) ) {
+			carbon_set_post_meta( $post_id, $meta_key, '' );
+		}
+
+		cbint_set_booking_admin_notice(
+			__( 'The selected Cloudbeds connection is no longer available. The booking was saved without a connection assignment.', 'elementor-cloudbeds-integration' ),
+			'warning'
+		);
+	}
 }
 
 function cb_get_token( $post_id ) {
-    $now = time();
-	$expires = carbon_get_post_meta( $post_id, 'token_expires' );
+	_deprecated_function( __FUNCTION__, '1.10.0', 'cbint_get_post_auth_provider()->get_bearer_token()' );
 
-    if ($now < (int) $expires - 60) {
-        return carbon_get_post_meta( $post_id, 'access_token' );
-    }
+	$provider = cbint_get_post_auth_provider(
+		$post_id,
+		[
+			'strategy' => 'oauth',
+		]
+	);
 
-    return api_access_token( $post_id );
+	return $provider->get_bearer_token();
 }
 
 function api_access_token ($post_id) {
-	$refresh_token = carbon_get_post_meta( $post_id, 'refresh_token' );
-	$client_secret = carbon_get_post_meta( $post_id, 'client_secret' );
-	$client_id     = carbon_get_post_meta( $post_id, 'client_id' );
-	$link          = get_permalink( $post_id );
-	$link          = 'https://en.casacol.co/';
+	_deprecated_function( __FUNCTION__, '1.10.0', 'cbint_get_post_auth_provider()->get_bearer_token()' );
 
-	$curl = curl_init();
-	curl_setopt_array($curl, [
-		CURLOPT_URL => "https://api.cloudbeds.com/api/v1.3/access_token",
-		CURLOPT_RETURNTRANSFER => true,
-		CURLOPT_CUSTOMREQUEST => "POST",
-		CURLOPT_POSTFIELDS => http_build_query([
-			'grant_type'    => 'refresh_token',
-			'refresh_token' => $refresh_token,
-			'redirect_uri'  => $link,
-			'client_id'     => $client_id,
-			'client_secret' => $client_secret,
-		]),
-		CURLOPT_HTTPHEADER => [
-			"accept: application/json",
-			"content-type: application/x-www-form-urlencoded"
-		],
-	]);
+	$provider = cbint_get_post_auth_provider(
+		$post_id,
+		[
+			'strategy' => 'oauth',
+		]
+	);
 
-	$response = curl_exec($curl);
-	curl_close($curl);
-	$data = json_decode($response, true);
-
-	if ( empty($data['access_token']) ) return;
-
-	carbon_set_post_meta( $post_id, 'access_token',  $data['access_token'] );
-	carbon_set_post_meta( $post_id, 'token_expires', time() + intval($data['expires_in']) );
-
-	return $data['access_token'];
+	return $provider->get_bearer_token();
 }
 
 // Submenu under "Bookings"

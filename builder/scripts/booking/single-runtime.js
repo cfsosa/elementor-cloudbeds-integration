@@ -156,16 +156,21 @@ class BookingSingleRuntime {
 		this.$root.find('.current-modal').html(description).removeClass('current-modal');
 	}
 
+	getBookingRequestId() {
+		return this.config.id || this.config.active_source_id || this.config.post_id || 0;
+	}
+
 	loadFees() {
-		if (!this.config.key || !this.config.property) {
+		const bookingRequestId = this.getBookingRequestId();
+
+		if (!bookingRequestId) {
 			return;
 		}
 
 		request({
 			data: {
 				action: 'tax_and_fee',
-				key: this.config.key,
-				property: this.config.property,
+				postid: bookingRequestId,
 			},
 		}).then((fees) => {
 			this.fees = Array.isArray(fees) ? fees : [];
@@ -219,8 +224,9 @@ class BookingSingleRuntime {
 
 	reloadRooms() {
 		const dateRange = this.getSelectedDateRange();
+		const bookingRequestId = this.getBookingRequestId();
 
-		if (!dateRange || !this.config.key || !this.config.property || !this.config.id) {
+		if (!dateRange || !bookingRequestId) {
 			return;
 		}
 
@@ -236,9 +242,7 @@ class BookingSingleRuntime {
 				current_url: window.location.href,
 				checkin: dateRange.checkin,
 				checkout: dateRange.checkout,
-				key: this.config.key,
-				property: this.config.property,
-				id: this.config.id,
+				postid: bookingRequestId,
 			},
 		})
 			.done((response) => {
@@ -414,10 +418,11 @@ class BookingSingleRuntime {
 		const adults = $form.find('.adults').val();
 		const children = $form.find('.children').val();
 		const dateRange = this.getSelectedDateRange();
+		const bookingRequestId = this.getBookingRequestId();
 
 		this.updateGuestSelectors($form);
 
-		if (!dateRange) {
+		if (!dateRange || !bookingRequestId) {
 			return;
 		}
 
@@ -427,9 +432,7 @@ class BookingSingleRuntime {
 				current_url: window.location.href,
 				checkin: dateRange.checkin,
 				checkout: dateRange.checkout,
-				key: this.config.key,
-				property: this.config.property,
-				id: this.config.id,
+				postid: bookingRequestId,
 				room: roomType,
 				rate: roomRate,
 				adults,

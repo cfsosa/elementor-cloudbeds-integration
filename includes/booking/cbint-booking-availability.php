@@ -33,141 +33,94 @@ function cbint_normalize_booking_date_range( $checkin = '', $checkout = '' ) {
 }
 
 function cbint_execute_booking_api_request( $url, array $headers = [], $method = 'GET', $body = null ) {
-	$curl = curl_init();
+	_deprecated_function( __FUNCTION__, '1.10.0', 'CBINT_*_Service classes via booking wrappers' );
 
-	curl_setopt_array(
-		$curl,
-		[
-			CURLOPT_URL            => $url,
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_ENCODING       => '',
-			CURLOPT_MAXREDIRS      => 10,
-			CURLOPT_TIMEOUT        => 30,
-			CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_1_1,
-			CURLOPT_CUSTOMREQUEST  => $method,
-			CURLOPT_HTTPHEADER     => $headers,
-		]
+	unset( $url, $headers, $method, $body );
+
+	return new WP_Error(
+		'cbint_deprecated_booking_request_path',
+		'Direct booking API execution is deprecated. Use the shared Cloudbeds services instead.'
 	);
-
-	if ( $body !== null ) {
-		curl_setopt( $curl, CURLOPT_POSTFIELDS, $body );
-	}
-
-	$response = curl_exec( $curl );
-	$error    = curl_error( $curl );
-
-	curl_close( $curl );
-
-	if ( $error ) {
-		return new WP_Error( 'cbint_booking_api_error', $error );
-	}
-
-	$data = json_decode( (string) $response, true );
-
-	if ( ! is_array( $data ) ) {
-		return new WP_Error( 'cbint_booking_api_invalid_json', 'Cloudbeds returned an invalid response.' );
-	}
-
-	return $data;
 }
 
 function cbint_get_booking_api_headers( array $source ) {
-	$headers = [
-		'accept: application/json',
-	];
+	_deprecated_function( __FUNCTION__, '1.10.0', 'Authentication providers via CBINT_Legacy_Cloudbeds_Auth_Adapter' );
 
-	if ( ! empty( $source['api_key'] ) ) {
-		$headers[] = 'x-api-key: ' . $source['api_key'];
+	$args = CBINT_Legacy_Cloudbeds_Auth_Adapter::for_booking_source_api_key( $source );
+
+	if ( empty( $args['auth_provider'] ) || ! $args['auth_provider'] instanceof CBINT_Authentication_Provider ) {
+		return [];
 	}
 
-	return $headers;
+	return $args['auth_provider']->get_auth_headers();
+}
+
+function cbint_request_cloudbeds_booking_endpoint( $endpoint, array $source, array $query = [] ) {
+	_deprecated_function( __FUNCTION__, '1.10.0', 'cbint_fetch_booking_* service wrappers' );
+
+	switch ( (string) $endpoint ) {
+		case 'getHotelDetails':
+			if ( isset( $query['propertyID'] ) ) {
+				$source['property_id'] = sanitize_text_field( (string) $query['propertyID'] );
+			}
+
+			return cbint_get_property_service()->get_hotel_details( $source );
+
+		case 'getTaxesAndFees':
+			if ( isset( $query['propertyID'] ) ) {
+				$source['property_id'] = sanitize_text_field( (string) $query['propertyID'] );
+			}
+
+			return cbint_get_taxes_service()->get_taxes_and_fees_payload( $source );
+
+		case 'getAvailableRoomTypes':
+			if ( isset( $query['propertyIDs'] ) ) {
+				$source['property_id'] = sanitize_text_field( (string) $query['propertyIDs'] );
+			}
+
+			return cbint_get_availability_service()->get_available_room_types_payload(
+				$source,
+				[
+					'checkin'  => isset( $query['startDate'] ) ? $query['startDate'] : '',
+					'checkout' => isset( $query['endDate'] ) ? $query['endDate'] : '',
+				]
+			);
+
+		case 'getRatePlans':
+			if ( isset( $query['propertyIDs'] ) ) {
+				$source['property_id'] = sanitize_text_field( (string) $query['propertyIDs'] );
+			}
+
+			return cbint_get_rate_service()->get_rate_plans_payload(
+				$source,
+				isset( $query['roomTypeID'] ) ? $query['roomTypeID'] : '',
+				isset( $query['rateIDs'] ) ? $query['rateIDs'] : '',
+				isset( $query['adults'] ) ? $query['adults'] : '',
+				isset( $query['children'] ) ? $query['children'] : '',
+				[
+					'checkin'  => isset( $query['startDate'] ) ? $query['startDate'] : '',
+					'checkout' => isset( $query['endDate'] ) ? $query['endDate'] : '',
+				]
+			);
+	}
+
+	return new WP_Error( 'cbint_unsupported_cloudbeds_endpoint', 'This Cloudbeds endpoint is not supported by the booking compatibility wrapper.' );
 }
 
 function cbint_fetch_booking_taxes_and_fees( array $source ) {
-	$property_id = sanitize_text_field( (string) ( $source['property_id'] ?? '' ) );
-
-	if ( $property_id === '' ) {
-		return new WP_Error( 'cbint_missing_property_id', 'Property ID is required.' );
-	}
-
-	$data = cbint_execute_booking_api_request(
-		'https://api.cloudbeds.com/api/v1.3/getTaxesAndFees?propertyID=' . rawurlencode( $property_id ),
-		cbint_get_booking_api_headers( $source )
-	);
-
-	if ( is_wp_error( $data ) ) {
-		return $data;
-	}
-
-	return cbint_prepare_booking_fee_collection(
-		isset( $data['data'] ) && is_array( $data['data'] ) ? $data['data'] : []
-	);
+	return cbint_get_taxes_service()->get_taxes_and_fees( $source );
 }
 
 function cbint_fetch_booking_available_room_types( array $source, array $date_range ) {
-	$property_id = sanitize_text_field( (string) ( $source['property_id'] ?? '' ) );
-
-	if ( $property_id === '' ) {
-		return new WP_Error( 'cbint_missing_property_id', 'Property ID is required.' );
-	}
-
-	$url = 'https://api.cloudbeds.com/api/v1.3/getAvailableRoomTypes?' . http_build_query(
-		[
-			'propertyIDs' => $property_id,
-			'startDate'   => $date_range['checkin'],
-			'endDate'     => $date_range['checkout'],
-		]
-	);
-
-	$data = cbint_execute_booking_api_request( $url, cbint_get_booking_api_headers( $source ) );
-
-	if ( is_wp_error( $data ) ) {
-		return $data;
-	}
-
-	return cbint_prepare_booking_availability_response( $data, $date_range );
+	return cbint_get_availability_service()->get_available_room_types( $source, $date_range );
 }
 
 function cbint_fetch_booking_hotel_details( array $source ) {
-	$property_id = sanitize_text_field( (string) ( $source['property_id'] ?? '' ) );
-
-	if ( $property_id === '' ) {
-		return new WP_Error( 'cbint_missing_property_id', 'Property ID is required.' );
-	}
-
-	$url = 'https://api.cloudbeds.com/api/v1.3/getHotelDetails?propertyID=' . rawurlencode( $property_id );
-
-	return cbint_execute_booking_api_request( $url, cbint_get_booking_api_headers( $source ) );
+	return cbint_get_property_service()->get_hotel_details( $source );
 }
 
 function cbint_fetch_booking_room_pricing( array $source, $room_id, $rate_id, $adults, $children, array $date_range ) {
-	$property_id = sanitize_text_field( (string) ( $source['property_id'] ?? '' ) );
-	$room_id     = sanitize_text_field( (string) $room_id );
-	$rate_id     = sanitize_text_field( (string) $rate_id );
-
-	if ( $property_id === '' || $room_id === '' || $rate_id === '' ) {
-		return new WP_Error( 'cbint_missing_room_pricing_data', 'Property, room, and rate identifiers are required.' );
-	}
-
-	$url = 'https://api.cloudbeds.com/api/v1.3/getRatePlans?' . http_build_query(
-		[
-			'roomTypeID'  => $room_id,
-			'rateIDs'     => $rate_id,
-			'startDate'   => $date_range['checkin'],
-			'endDate'     => $date_range['checkout'],
-			'adults'      => sanitize_text_field( (string) $adults ),
-			'children'    => sanitize_text_field( (string) $children ),
-			'propertyIDs' => $property_id,
-		]
-	);
-
-	$data = cbint_execute_booking_api_request( $url, cbint_get_booking_api_headers( $source ) );
-
-	if ( is_wp_error( $data ) ) {
-		return $data;
-	}
-
-	return cbint_prepare_booking_availability_response( $data, $date_range );
+	return cbint_get_rate_service()->get_rate_plans( $source, $room_id, $rate_id, $adults, $children, $date_range );
 }
 
 function cbint_prepare_booking_source_summary( array $source ) {
@@ -328,83 +281,21 @@ function cbint_fetch_multi_source_available_room_types( array $source_ids, array
 }
 
 function cbint_ajax_tax_and_fee() {
-	$source = cbint_get_booking_source_from_request( wp_unslash( $_GET ) );
-	$data   = cbint_fetch_booking_taxes_and_fees( $source );
-
-	if ( is_wp_error( $data ) ) {
-		echo 'cURL Error #:' . esc_html( $data->get_error_message() );
-		return;
-	}
-
-	wp_send_json( $data );
+	cbint_get_frontend_booking_controller()->handle_tax_and_fee();
 }
 
 function cbint_ajax_get_available_room_types() {
-	$request    = wp_unslash( $_GET );
-	$source     = cbint_get_booking_source_from_request( $request );
-	$date_range = cbint_normalize_booking_date_range(
-		isset( $request['checkin'] ) ? $request['checkin'] : '',
-		isset( $request['checkout'] ) ? $request['checkout'] : ''
-	);
-	$data       = cbint_fetch_booking_available_room_types( $source, $date_range );
-
-	if ( is_wp_error( $data ) ) {
-		wp_send_json_error( [ 'error' => $data->get_error_message() ] );
-	}
-
-	wp_send_json( $data );
+	cbint_get_frontend_booking_controller()->handle_available_room_types();
 }
 
 function cbint_ajax_get_available_room_types_directory() {
-	$request    = wp_unslash( $_GET );
-	$date_range = cbint_normalize_booking_date_range(
-		isset( $request['checkin'] ) ? $request['checkin'] : '',
-		isset( $request['checkout'] ) ? $request['checkout'] : ''
-	);
-	$source_ids = cbint_get_booking_source_ids_from_request( $request );
-
-	$data = cbint_fetch_multi_source_available_room_types(
-		$source_ids,
-		$date_range
-	);
-
-	if ( is_wp_error( $data ) ) {
-		wp_send_json_error( [ 'error' => $data->get_error_message() ] );
-	}
-
-	wp_send_json( $data );
+	cbint_get_frontend_booking_controller()->handle_available_room_types_directory();
 }
 
 function cbint_ajax_get_hotel_details() {
-	$source = cbint_get_booking_source_from_request( wp_unslash( $_GET ) );
-	$data   = cbint_fetch_booking_hotel_details( $source );
-
-	if ( is_wp_error( $data ) ) {
-		wp_send_json_error( [ 'error' => $data->get_error_message() ] );
-	}
-
-	wp_send_json( $data );
+	cbint_get_frontend_booking_controller()->handle_hotel_details();
 }
 
 function cbint_ajax_get_room_pricing() {
-	$request    = wp_unslash( $_GET );
-	$source     = cbint_get_booking_source_from_request( $request );
-	$date_range = cbint_normalize_booking_date_range(
-		isset( $request['checkin'] ) ? $request['checkin'] : '',
-		isset( $request['checkout'] ) ? $request['checkout'] : ''
-	);
-	$data       = cbint_fetch_booking_room_pricing(
-		$source,
-		isset( $request['room'] ) ? $request['room'] : '',
-		isset( $request['rate'] ) ? $request['rate'] : '',
-		isset( $request['adults'] ) ? $request['adults'] : '',
-		isset( $request['children'] ) ? $request['children'] : '',
-		$date_range
-	);
-
-	if ( is_wp_error( $data ) ) {
-		wp_send_json_error( [ 'error' => $data->get_error_message() ] );
-	}
-
-	wp_send_json( $data );
+	cbint_get_frontend_booking_controller()->handle_room_pricing();
 }

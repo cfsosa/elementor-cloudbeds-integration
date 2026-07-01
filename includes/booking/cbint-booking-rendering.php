@@ -235,7 +235,7 @@ function cbint_get_cloudbeds_property_details( array $source ) {
 function cbint_get_booking_property_name( $post_id ) {
 	$source = cbint_get_booking_source( $post_id );
 
-	if ( empty( $source['property_id'] ) || empty( $source['api_key'] ) ) {
+	if ( empty( $source['property_id'] ) ) {
 		return '';
 	}
 
@@ -247,7 +247,7 @@ function cbint_get_booking_property_name( $post_id ) {
 function cbint_get_booking_property_terms( $post_id ) {
 	$source = cbint_get_booking_source( $post_id );
 
-	if ( empty( $source['property_id'] ) || empty( $source['api_key'] ) ) {
+	if ( empty( $source['property_id'] ) ) {
 		return '';
 	}
 
