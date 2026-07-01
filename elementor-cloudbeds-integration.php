@@ -3,7 +3,7 @@
 Plugin Name: Elementor Cloudbeds Integration
 Description: Cloudbeds Integration for Booking post type
 Version: 1.3.0
-Author: Casacol
+Author: Carlos Casacol
 */
 
 // Prevent direct access.
