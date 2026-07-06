@@ -385,22 +385,26 @@ function cbint_get_booking_source_for_runtime( $fallback_post_id = 0, array $req
 function cbint_get_booking_script_context_from_source( array $source = [], $fallback_post_id = 0 ) {
 	$post_id = (int) ( $source['post_id'] ?? $fallback_post_id );
 
-	return [
-		'ajax_url'       => admin_url( 'admin-ajax.php' ),
-		'id'             => $post_id,
-		'post_id'        => $post_id,
-		'key'            => (string) ( $source['api_key'] ?? '' ),
-		'access_token'   => (string) ( $source['access_token'] ?? '' ),
-		'property'       => (string) ( $source['property_id'] ?? '' ),
-		'redirect'       => (string) ( $source['resolved_redirect'] ?? '' ),
-		'post_permalink' => (string) ( $source['post_permalink'] ?? '' ),
-	];
+	return cbint_normalize_booking_widget_frontend_config(
+		[
+			'ajax_url'       => admin_url( 'admin-ajax.php' ),
+			'id'             => $post_id,
+			'post_id'        => $post_id,
+			'key'            => (string) ( $source['api_key'] ?? '' ),
+			'access_token'   => (string) ( $source['access_token'] ?? '' ),
+			'property'       => (string) ( $source['property_id'] ?? '' ),
+			'redirect'       => (string) ( $source['resolved_redirect'] ?? '' ),
+			'post_permalink' => (string) ( $source['post_permalink'] ?? '' ),
+			'source_mode'    => 'single',
+			'source_ids'     => $post_id > 0 ? [ $post_id ] : [],
+			'active_source_id' => $post_id,
+		]
+	);
 }
 
 function cbint_get_booking_source_from_request( array $request = [] ) {
 	$post_id = isset( $request['postid'] ) ? $request['postid'] : ( $request['id'] ?? 0 );
-
-	return cbint_build_booking_source_from_values(
+	$source  = cbint_build_booking_source_from_values(
 		[
 			'post_id'      => $post_id,
 			'api_key'      => isset( $request['key'] ) ? $request['key'] : '',
@@ -409,6 +413,34 @@ function cbint_get_booking_source_from_request( array $request = [] ) {
 			'redirect_url' => isset( $request['redirect'] ) ? $request['redirect'] : '',
 		]
 	);
+
+	if ( empty( $source['post_id'] ) ) {
+		return $source;
+	}
+
+	if ( ! empty( $source['api_key'] ) && ! empty( $source['property_id'] ) ) {
+		return $source;
+	}
+
+	$stored_source = cbint_get_booking_source( (int) $source['post_id'] );
+
+	if ( empty( $stored_source['post_id'] ) ) {
+		return $source;
+	}
+
+	if ( ! empty( $source['property_id'] ) ) {
+		$stored_source['property_id'] = $source['property_id'];
+	}
+
+	if ( ! empty( $source['redirect_url'] ) ) {
+		$stored_source['redirect_url'] = $source['redirect_url'];
+	}
+
+	if ( ! empty( $source['resolved_redirect'] ) ) {
+		$stored_source['resolved_redirect'] = $source['resolved_redirect'];
+	}
+
+	return $stored_source;
 }
 
 function cbint_get_booking_script_context( $post_id ) {

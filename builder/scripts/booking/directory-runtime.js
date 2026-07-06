@@ -1,83 +1,178 @@
 import {
+	BOOKING_DATE_QUERY_PARAM_KEYS,
+	BOOKING_REVIEW_PLACEHOLDER_TEXT,
+	BOOKING_WIDGET_ROLE_MAPS,
+	bindSharedBookingFlow,
+	buildBookingDirectoryRoomCardRequestData,
+	buildBookingStaySummary,
+	buildDirectoryAvailabilityRequestData,
+	createBookingWidgetRuntimeContext,
+	getBookingDateRangeFromValue,
+	initializeBookingAutoDateSearch,
+	initializeBookingPhoneInput,
+	populateBookingCountryOptions,
+	refreshBookingTotals,
+	requestBookingFees,
+	resetBookingReservationState,
+	syncBookingDateSelection,
+} from './core';
+import {
 	collectResponseErrors,
 	escapeHtml,
-	formatNumber,
 	getJQuery,
-	readElementConfig,
 	request,
-	updateUrlParams,
 } from './shared';
 
 class BookingDirectoryRuntime {
 	constructor(root) {
-		this.$ = getJQuery();
-		this.$root = this.$(root);
-		this.config = readElementConfig(this.$root);
-		this.$form = this.$root.find('[data-role="directory-search-form"]').first();
-		this.$checkin = this.$root.find('[data-role="directory-checkin"]').first();
-		this.$checkout = this.$root.find('[data-role="directory-checkout"]').first();
-		this.$submit = this.$root.find('[data-role="directory-submit"]').first();
-		this.$resultsShell = this.$root.find('[data-role="directory-results-shell"]').first();
+		const context = createBookingWidgetRuntimeContext(root, {
+			configDefaults: {
+				source_mode: 'all',
+				result_mode: 'grouped',
+			},
+			roleMap: BOOKING_WIDGET_ROLE_MAPS.directory,
+		});
+
+		this.$ = context.$;
+		this.$root = context.$root;
+		this.config = context.config;
+		this.state = context.state;
+		Object.assign(this, context.elements);
 	}
 
 	init() {
-		if (!this.$form.length) {
+		if (!this.$form.length || !this.$daterange.length) {
 			return;
 		}
 
-		this.$form.on('submit', (event) => {
-			event.preventDefault();
-			this.runSearch();
+		this.populateCountryOptions();
+		this.initializePhoneInput();
+		this.initializeDatepicker();
+		this.bindEvents();
+		this.loadFees();
+	}
+
+	bindEvents() {
+		bindSharedBookingFlow(this, {
+			buildReviewExtraFields: ({ invoiceData }) => this.buildReviewExtraFields({ invoiceData }),
+			buildReservationBookingData: ({ invoiceData }) => this.buildReservationBookingData({ invoiceData }),
+			resolveCheckoutPostId: ({ invoiceData }) => this.getPrimaryCheckoutPostId(invoiceData),
 		});
 	}
 
-	runSearch() {
+	populateCountryOptions() {
+		populateBookingCountryOptions(this.$guestCountry);
+	}
+
+	initializePhoneInput() {
+		initializeBookingPhoneInput(this.$guestPhone);
+	}
+
+	loadFees() {
 		const sourceIds = Array.isArray(this.config.source_ids) ? this.config.source_ids : [];
-		const checkin = this.$checkin.val();
-		const checkout = this.$checkout.val();
+
+		if (!sourceIds.length) {
+			return;
+		}
+
+		Promise.all(
+			sourceIds.map((sourceId) =>
+				requestBookingFees({
+					id: sourceId,
+					post_id: sourceId,
+					source_ids: [sourceId],
+				}).then((fees) => [sourceId, fees])
+			)
+		).then((results) => {
+			const feeMap = {};
+
+			results.forEach(([sourceId, fees]) => {
+				feeMap[sourceId] = Array.isArray(fees) ? fees : [];
+			});
+
+			this.state.feeMap = feeMap;
+
+			if (this.$roomsCart.children().length > 0) {
+				refreshBookingTotals(this);
+			}
+		});
+	}
+
+	initializeDatepicker() {
+		initializeBookingAutoDateSearch(this, {
+			queryParamKeys: BOOKING_DATE_QUERY_PARAM_KEYS.directory,
+			fallbackQueryParamKeys: [BOOKING_DATE_QUERY_PARAM_KEYS.directoryLegacy],
+			additionalUrlParams: {
+				cbint_directory_widget: this.config.widget_id || '',
+				cbint_directory_checkin: '',
+				cbint_directory_checkout: '',
+			},
+			runSearchOnInit: this.$resultsShell.find('.room-card').length === 0,
+			onDateRangeSelected: () => {
+				this.runSearch({ syncSelection: false });
+			},
+		});
+	}
+
+	getSelectedDateRange() {
+		return getBookingDateRangeFromValue(this.$daterange.val());
+	}
+
+	runSearch({ syncSelection = true } = {}) {
+		const sourceIds = Array.isArray(this.config.source_ids) ? this.config.source_ids : [];
+		const dateRange = syncSelection
+			? syncBookingDateSelection(this)
+			: (this.state.dateRange || this.getSelectedDateRange());
 
 		if (!sourceIds.length) {
 			this.renderEmptyState();
 			return;
 		}
 
-		if (!checkin || !checkout) {
+		if (!dateRange) {
 			this.renderNotice(['Please select both check-in and check-out dates.']);
 			return;
 		}
 
 		this.setLoadingState();
 		this.$root.addClass('is-loading');
-		this.$submit.prop('disabled', true).addClass('disabled');
-		updateUrlParams({
-			cbint_directory_widget: this.config.widget_id || '',
-			cbint_directory_checkin: checkin,
-			cbint_directory_checkout: checkout,
-		});
+		this.resetCart();
+		this.$step2.hide();
+		this.$step1.show();
+		this.state.requestIndex += 1;
+		const requestIndex = this.state.requestIndex;
 
 		request({
-			data: {
-				action: 'get_available_room_types_directory',
-				checkin,
-				checkout,
+			data: buildDirectoryAvailabilityRequestData(this.config, dateRange, {
 				source_ids: sourceIds,
-			},
+			}),
 		})
 			.done((response) => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
 				if (response?.success === false) {
 					const errorMessage = response?.data?.error || 'Unable to load availability right now.';
 					this.renderNotice([errorMessage]);
 					return;
 				}
 
-				this.renderResults(response || {});
+				this.renderResults(response || {}, requestIndex);
 			})
 			.fail(() => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
 				this.renderNotice(['Unable to load availability right now.']);
 			})
 			.always(() => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
 				this.$root.removeClass('is-loading');
-				this.$submit.prop('disabled', false).removeClass('disabled');
 			});
 	}
 
@@ -99,15 +194,15 @@ class BookingDirectoryRuntime {
 		this.$resultsShell.html(html);
 	}
 
-	renderResults(response) {
+	renderResults(response, requestIndex = this.state.requestIndex) {
 		const errors = collectResponseErrors(response);
 		const resultMode = this.config.result_mode === 'flat' ? 'flat' : 'grouped';
 		const hasGroupedResults = Array.isArray(response.groups) && response.groups.length > 0;
 		const hasFlatResults = Array.isArray(response.items) && response.items.length > 0;
-		let html = '';
+		let noticeHtml = '';
 
 		if (errors.length > 0) {
-			html += `
+			noticeHtml += `
 				<div class="cbint-booking-directory__notice">
 					${errors.map((error) => `<p>${escapeHtml(error)}</p>`).join('')}
 				</div>
@@ -116,33 +211,135 @@ class BookingDirectoryRuntime {
 
 		if (resultMode === 'flat') {
 			if (!hasFlatResults) {
-				html += `<p class="cbint-booking-directory__empty">${escapeHtml(this.config.empty_state_text || 'No available units were found for the selected dates.')}</p>`;
-				this.$resultsShell.html(html);
+				noticeHtml += `<p class="cbint-booking-directory__empty">${escapeHtml(this.config.empty_state_text || 'No available units were found for the selected dates.')}</p>`;
+				this.$resultsShell.html(noticeHtml);
 				return;
 			}
 
-			html += `
-				<div class="cbint-booking-directory__results cbint-booking-directory__results--flat">
-					${response.items.map((item) => this.renderRoomCard(item, this.config)).join('')}
-				</div>
-			`;
-			this.$resultsShell.html(html);
+			this.renderFlatResults(response.items, noticeHtml, requestIndex);
 			return;
 		}
 
 		if (!hasGroupedResults) {
-			html += `<p class="cbint-booking-directory__empty">${escapeHtml(this.config.empty_state_text || 'No available units were found for the selected dates.')}</p>`;
-			this.$resultsShell.html(html);
+			noticeHtml += `<p class="cbint-booking-directory__empty">${escapeHtml(this.config.empty_state_text || 'No available units were found for the selected dates.')}</p>`;
+			this.$resultsShell.html(noticeHtml);
 			return;
 		}
 
-		html += `
-			<div class="cbint-booking-directory__results cbint-booking-directory__results--grouped">
-				${response.groups.map((group) => this.renderGroup(group)).join('')}
-			</div>
-		`;
+		this.renderGroupedResults(response.groups, noticeHtml, requestIndex);
+	}
 
-		this.$resultsShell.html(html);
+	runTaskQueue(tasks = [], { concurrency = 3 } = {}) {
+		if (!Array.isArray(tasks) || tasks.length === 0) {
+			return Promise.resolve([]);
+		}
+
+		const queue = tasks.filter((task) => typeof task === 'function');
+		const results = new Array(queue.length);
+		const safeConcurrency = Math.max(1, Number.parseInt(concurrency, 10) || 1);
+		let nextIndex = 0;
+		let activeCount = 0;
+		let completedCount = 0;
+
+		return new Promise((resolve) => {
+			const launchNext = () => {
+				while (activeCount < safeConcurrency && nextIndex < queue.length) {
+					const taskIndex = nextIndex;
+					const task = queue[taskIndex];
+
+					nextIndex += 1;
+					activeCount += 1;
+
+					Promise.resolve()
+						.then(() => task())
+						.then((result) => {
+							results[taskIndex] = typeof result === 'string' ? result : '';
+						})
+						.catch(() => {
+							results[taskIndex] = '';
+						})
+						.finally(() => {
+							activeCount -= 1;
+							completedCount += 1;
+
+							if (completedCount >= queue.length) {
+								resolve(results.filter(Boolean));
+								return;
+							}
+
+							launchNext();
+						});
+				}
+			};
+
+			launchNext();
+		});
+	}
+
+	renderFlatResults(items = [], noticeHtml = '', requestIndex = this.state.requestIndex) {
+		const tasks = items.map((item) => () => this.renderRoomCard(item, this.config));
+
+		this.runTaskQueue(tasks, { concurrency: 3 })
+			.then((cards) => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
+				if (cards.length === 0) {
+					this.renderNotice(['Unable to render availability right now.']);
+					return;
+				}
+
+				const html = `
+					${noticeHtml}
+					<div class="cbint-booking-directory__results cbint-booking-directory__results--flat">
+						${cards.join('')}
+					</div>
+				`;
+
+				this.$resultsShell.html(html);
+				this.updateBookingDates();
+			})
+			.catch(() => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
+				this.renderNotice(['Unable to render availability right now.']);
+			});
+	}
+
+	renderGroupedResults(groups = [], noticeHtml = '', requestIndex = this.state.requestIndex) {
+		const tasks = groups.map((group) => () => this.renderGroup(group));
+
+		this.runTaskQueue(tasks, { concurrency: 2 })
+			.then((renderedGroups) => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
+				if (renderedGroups.length === 0) {
+					this.renderNotice(['Unable to render availability right now.']);
+					return;
+				}
+
+				const html = `
+					${noticeHtml}
+					<div class="cbint-booking-directory__results cbint-booking-directory__results--grouped">
+						${renderedGroups.join('')}
+					</div>
+				`;
+
+				this.$resultsShell.html(html);
+				this.updateBookingDates();
+			})
+			.catch(() => {
+				if (requestIndex !== this.state.requestIndex) {
+					return;
+				}
+
+				this.renderNotice(['Unable to render availability right now.']);
+			});
 	}
 
 	renderGroup(group) {
@@ -150,6 +347,7 @@ class BookingDirectoryRuntime {
 		const sourceLabel = source.directory_display_label || source.post_title || '';
 		const property = group?.property || {};
 		const rooms = Array.isArray(group?.rooms) ? group.rooms : [];
+		const staySummary = this.getStaySummary(property);
 		const cardOptions = {
 			...this.config,
 			show_source_title: false,
@@ -158,119 +356,82 @@ class BookingDirectoryRuntime {
 			show_date_summary: false,
 		};
 
-		return `
-			<section class="cbint-booking-directory__group">
-				${this.config.show_source_title && sourceLabel ? `<h3 class="cbint-booking-directory__group-title">${escapeHtml(sourceLabel)}</h3>` : ''}
-				${this.config.show_property_name && property.property_name ? `<p class="cbint-booking-directory__group-subtitle">${escapeHtml(property.property_name)}</p>` : ''}
-				${this.config.show_property_id && property.property_id ? `<p class="cbint-booking-directory__group-subtitle">${escapeHtml(`Property ID: ${property.property_id}`)}</p>` : ''}
-				${this.config.show_date_summary && property.checkin && property.checkout ? `<p class="cbint-booking-directory__group-subtitle">${escapeHtml(`${property.checkin} to ${property.checkout}`)}</p>` : ''}
-				<div class="cbint-booking-directory__group-rooms">
-					${rooms.map((room) => this.renderRoomCard({ source, property, room }, cardOptions)).join('')}
-				</div>
-			</section>
-		`;
+		const tasks = rooms.map((room) => () => this.renderRoomCard({ source, property, room }, cardOptions));
+
+		return this.runTaskQueue(tasks, { concurrency: 3 }).then(
+			(cards) => `
+				<section class="cbint-booking-directory__group">
+					${this.config.show_source_title && sourceLabel ? `<h3 class="cbint-booking-directory__group-title">${escapeHtml(sourceLabel)}</h3>` : ''}
+					${this.config.show_property_name && property.property_name ? `<p class="cbint-booking-directory__group-subtitle">${escapeHtml(property.property_name)}</p>` : ''}
+					${this.config.show_property_id && property.property_id ? `<p class="cbint-booking-directory__group-subtitle">${escapeHtml(`Property ID: ${property.property_id}`)}</p>` : ''}
+					${this.config.show_date_summary && staySummary ? `<p class="cbint-booking-directory__group-subtitle">${escapeHtml(staySummary.rangeLabel)}</p>` : ''}
+					<div class="cbint-booking-directory__group-rooms">
+						${cards.join('')}
+					</div>
+				</section>
+			`
+		);
 	}
 
 	renderRoomCard(item, options = {}) {
-		const source = item?.source || {};
-		const sourceLabel = source.directory_display_label || source.post_title || '';
-		const property = item?.property || {};
-		const room = item?.room || {};
-		const currency = this.formatCurrency(property.property_currency);
-		const lowestRate = this.getLowestRate(room);
-		const rateCount = Array.isArray(room.rates) ? room.rates.length : 0;
-		const handoffUrl = this.buildHandoffUrl(item);
-
-		return `
-			<article class="cbint-booking-directory__card">
-				${room.roomTypeName ? `<h3 class="cbint-booking-directory__room-title">${escapeHtml(room.roomTypeName)}</h3>` : ''}
-				<div class="cbint-booking-directory__meta">
-					${options.show_source_title && sourceLabel ? this.renderMetaItem('Source', sourceLabel) : ''}
-					${options.show_property_name && property.property_name ? this.renderMetaItem('Property', property.property_name) : ''}
-					${options.show_property_id && property.property_id ? this.renderMetaItem('Property ID', property.property_id) : ''}
-					${options.show_date_summary && property.checkin && property.checkout ? this.renderMetaItem('Stay', `${property.checkin} to ${property.checkout}`) : ''}
-					${options.show_rate_summary && lowestRate !== null ? this.renderMetaItem('From', currency ? `${currency} ${formatNumber(lowestRate)}` : `${formatNumber(lowestRate)}`, 'cbint-booking-directory__meta-item--price', 'cbint-booking-directory__price-value') : ''}
-					${options.show_rate_summary && rateCount > 0 ? this.renderMetaItem('Rates', `${rateCount} ${rateCount === 1 ? 'rate available' : 'rates available'}`, 'cbint-booking-directory__meta-item--rates') : ''}
-					${room.maxGuests ? this.renderMetaItem('Max guests', room.maxGuests) : ''}
-					${room.roomsAvailable !== undefined ? this.renderMetaItem('Units available', room.roomsAvailable) : ''}
-				</div>
-				${handoffUrl ? `<div class="cbint-booking-directory__actions"><a class="cbint-booking-directory__handoff" href="${escapeHtml(handoffUrl)}">Continue To Booking</a></div>` : ''}
-			</article>
-		`;
+		return request({
+			type: 'POST',
+			dataType: 'html',
+			data: buildBookingDirectoryRoomCardRequestData(item, options),
+		}).then((roomCardMarkup) => roomCardMarkup);
 	}
 
-	renderMetaItem(label, value, itemModifier = '', valueModifier = '') {
-		const itemClass = ['cbint-booking-directory__meta-item', itemModifier].filter(Boolean).join(' ');
-		const valueClass = ['cbint-booking-directory__meta-value', valueModifier].filter(Boolean).join(' ');
-
-		return `
-			<p class="${itemClass}">
-				<span class="cbint-booking-directory__meta-label">${escapeHtml(String(label))}</span>
-				<span class="${valueClass}">${escapeHtml(String(value))}</span>
-			</p>
-		`;
-	}
-
-	buildHandoffUrl(item) {
-		const source = item?.source || {};
-		const property = item?.property || {};
-		const room = item?.room || {};
-		const baseUrl = source.resolved_redirect || source.post_permalink || '';
-
-		if (!baseUrl || !source.post_id) {
-			return '';
-		}
-
-		const url = new URL(baseUrl, window.location.origin);
-		url.searchParams.set('cbint_booking_source', source.post_id);
-
-		if (property.property_id) {
-			url.searchParams.set('cbint_booking_property', property.property_id);
-		}
-
-		if (room.roomTypeID) {
-			url.searchParams.set('cbint_room_type', room.roomTypeID);
-		}
-
-		if (property.checkin) {
-			url.searchParams.set('checkin', property.checkin);
-		}
-
-		if (property.checkout) {
-			url.searchParams.set('checkout', property.checkout);
-		}
-
-		return url.toString();
-	}
-
-	formatCurrency(currency) {
-		if (!currency || typeof currency !== 'object') {
-			return '';
-		}
-
-		return [currency.symbol || currency.currencySymbol || '', currency.code || currency.currencyCode || '']
-			.filter(Boolean)
-			.join(' ')
-			.trim();
-	}
-
-	getLowestRate(room) {
-		const rates = Array.isArray(room?.rates) ? room.rates : [];
-		let best = null;
-
-		rates.forEach((rate) => {
-			const value = Number(rate?.roomRate);
-
-			if (Number.isNaN(value)) {
-				return;
-			}
-
-			if (best === null || value < best) {
-				best = value;
-			}
+	getStaySummary(property = {}) {
+		return buildBookingStaySummary({
+			checkin: property.checkin || '',
+			checkout: property.checkout || '',
 		});
+	}
 
-		return best;
+	updateBookingDates() {
+		syncBookingDateSelection(this);
+	}
+
+	resetCart() {
+		resetBookingReservationState({
+			$roomsCart: this.$roomsCart,
+			$goStep2: this.$goStep2,
+			$billCart: this.$billCart,
+			$roomsInvoice: this.$roomsInvoice,
+			$reservationForm: this.$reservationForm,
+			placeholderText: BOOKING_REVIEW_PLACEHOLDER_TEXT,
+			clearReservationFields: ['propertyID', 'bookingSourcePostId'],
+		});
+	}
+
+	getFeeMap() {
+		return this.state.feeMap || {};
+	}
+
+	buildReviewExtraFields({ invoiceData }) {
+		const primaryRoom = Array.isArray(invoiceData.rooms) ? (invoiceData.rooms[0] || {}) : {};
+		const dateRange = this.getSelectedDateRange() || {};
+
+		return {
+			startDate: dateRange.checkin || '',
+			endDate: dateRange.checkout || '',
+			propertyID: primaryRoom.propertyID || '',
+			bookingSourcePostId: primaryRoom.sourcePostId || '',
+		};
+	}
+
+	buildReservationBookingData({ invoiceData }) {
+		return {
+			sourceMode: this.config.source_mode,
+			sourceIds: this.config.source_ids,
+			...invoiceData,
+		};
+	}
+
+	getPrimaryCheckoutPostId(invoiceData = {}) {
+		const firstRoom = Array.isArray(invoiceData.rooms) ? invoiceData.rooms[0] : null;
+
+		return Number(firstRoom?.sourcePostId || this.$reservationForm.find('input[name="bookingSourcePostId"]').val() || 0);
 	}
 }
 

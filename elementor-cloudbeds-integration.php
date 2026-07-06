@@ -2,7 +2,7 @@
 /*
 Plugin Name: Elementor Cloudbeds Integration
 Description: Cloudbeds Integration for Booking post type
-Version: 1.3.0
+Version: 1.4.16
 Author: Casacol
 */
 
@@ -21,7 +21,7 @@ require_once plugin_dir_path(__FILE__) . 'includes/cbint-options.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-payments.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-booking.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-confirmation.php';
-define( 'CBINT_PLUGIN_VERSION', '1.3.0' );
+define( 'CBINT_PLUGIN_VERSION', '1.4.15' );
 define( 'CBINT_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 
 

@@ -43,6 +43,26 @@ class Booking_Single_Widget extends Widget_Base {
 		return [ 'e-swiper' ];
 	}
 
+	protected function get_shared_surface_selectors() {
+		return '{{WRAPPER}} .room-card, {{WRAPPER}} .cart-room, {{WRAPPER}} #dates-cart, {{WRAPPER}} #bill-cart, {{WRAPPER}} .cbint-booking-reservation__panel--guest, {{WRAPPER}} .cbint-booking-reservation__panel--invoice';
+	}
+
+	protected function get_shared_input_selectors() {
+		return '{{WRAPPER}} input, {{WRAPPER}} select, {{WRAPPER}} button';
+	}
+
+	protected function get_shared_text_selectors() {
+		return '{{WRAPPER}} .room-card p, {{WRAPPER}} .room-card span, {{WRAPPER}} .room-card li, {{WRAPPER}} .cart-room p, {{WRAPPER}} .cart-room label, {{WRAPPER}} #bill-cart span, {{WRAPPER}} #bill-cart small, {{WRAPPER}} #dates-cart p, {{WRAPPER}} #dates-cart span, {{WRAPPER}} .invoice-room p';
+	}
+
+	protected function get_shared_price_selectors() {
+		return '{{WRAPPER}} .room-card .rate-price, {{WRAPPER}} .cart-room .price, {{WRAPPER}} #bill-cart .amount';
+	}
+
+	protected function get_shared_accent_selectors() {
+		return '{{WRAPPER}} .room-card h3, {{WRAPPER}} .cart-room h4, {{WRAPPER}} #dates-cart h4, {{WRAPPER}} #rooms-guests > h3, {{WRAPPER}} .cbint-booking-reservation__panel--guest h3, {{WRAPPER}} .cbint-booking-reservation__panel--invoice h3, {{WRAPPER}} #bill-cart .grand-total';
+	}
+
 
 	protected function _register_controls() {
 		$this->start_controls_section('content_section', [
@@ -63,11 +83,10 @@ class Booking_Single_Widget extends Widget_Base {
 				'{{WRAPPER}} #rooms-available' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
 				'{{WRAPPER}} #rooms-guests' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
 				'{{WRAPPER}} #rooms-cart' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
-				'{{WRAPPER}} section' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
 				'{{WRAPPER}} #reservation-form' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
 				'{{WRAPPER}} #form-left' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
 				'{{WRAPPER}} #form-right' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
-				'{{WRAPPER}} #form-actions' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
+				'{{WRAPPER}} #rooms-invoice' => 'gap: {{ROW}}{{UNIT}} {{COLUMN}}{{UNIT}};row-gap: {{ROW}}{{UNIT}};column-gap: {{COLUMN}}{{UNIT}};',
 			],
 			'responsive' => true,
 			'conversion_map' => [
@@ -104,8 +123,8 @@ class Booking_Single_Widget extends Widget_Base {
 					'{{WRAPPER}} .cart-room' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} #dates-cart' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} #bill-cart' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} #form-left' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} #form-right' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} #form-left, {{WRAPPER}} .cbint-booking-reservation__panel--guest' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} #form-right, {{WRAPPER}} .cbint-booking-reservation__panel--invoice' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .room-modal-content' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .room-modal-close' => 'margin: calc({{TOP}}{{UNIT}} / -2) calc({{RIGHT}}{{UNIT}} / -2) 0{{UNIT}} calc({{RIGHT}}{{UNIT}} / 2);',
 				],
@@ -123,8 +142,8 @@ class Booking_Single_Widget extends Widget_Base {
 					'{{WRAPPER}} .cart-room' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} #dates-cart' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} #bill-cart' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} #form-left' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-					'{{WRAPPER}} #form-right' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} #form-left, {{WRAPPER}} .cbint-booking-reservation__panel--guest' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} #form-right, {{WRAPPER}} .cbint-booking-reservation__panel--invoice' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .room-image' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .room-gallery a' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 					'{{WRAPPER}} .room-modal-content' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
@@ -175,7 +194,7 @@ class Booking_Single_Widget extends Widget_Base {
 					'isLinked' => true,
 				],
 				'selectors'  => [
-					'{{WRAPPER}} input, {{WRAPPER}} select, {{WRAPPER}} button' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					$this->get_shared_input_selectors() => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -187,7 +206,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::DIMENSIONS,
 				'size_units' => [ 'px', '%', 'em', 'rem', 'custom' ],
 				'selectors' => [
-					'{{WRAPPER}} input, {{WRAPPER}} select, {{WRAPPER}} button' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					$this->get_shared_input_selectors() => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				],
 			]
 		);
@@ -214,7 +233,7 @@ class Booking_Single_Widget extends Widget_Base {
 			[
 				'name' => 'card_border',
 				'label' => __( 'Card Border', 'cbint' ),
-				'selector' => '{{WRAPPER}} .room-card, {{WRAPPER}} .cart-room, {{WRAPPER}} #dates-cart, {{WRAPPER}} #bill-cart, {{WRAPPER}} #form-left, {{WRAPPER}} #form-right',
+				'selector' => $this->get_shared_surface_selectors(),
 			]
 		);
 
@@ -234,12 +253,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::COLOR,
 				'default' => '',
 				'selectors' => [
-					'{{WRAPPER}} .room-card' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} .cart-room' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #dates-cart' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #bill-cart' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #form-left' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #form-right' => 'fill: {{VALUE}}; color: {{VALUE}};',
+					$this->get_shared_surface_selectors() => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -251,12 +265,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::COLOR,
 				'default' => '',
 				'selectors' => [
-					'{{WRAPPER}} .room-card' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} .cart-room' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} #dates-cart' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} #bill-cart' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} #form-left' => 'background-color: {{VALUE}};',
-					'{{WRAPPER}} #form-right' => 'background-color: {{VALUE}};',
+					$this->get_shared_surface_selectors() => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -341,10 +350,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::COLOR,
 				'default' => '',
 				'selectors' => [
-					'{{WRAPPER}} .room-card p, {{WRAPPER}} .room-card span' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} .cart-room p, {{WRAPPER}} .cart-room label' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #bill-cart p, {{WRAPPER}} #bill-cart label' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #dates-cart p, {{WRAPPER}} #dates-cart h4' => 'fill: {{VALUE}}; color: {{VALUE}};',
+					$this->get_shared_text_selectors() => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -356,10 +362,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::COLOR,
 				'default' => '',
 				'selectors' => [
-					'{{WRAPPER}} .room-card h3' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} .cart-room h4' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} .grand-total' => 'fill: {{VALUE}}; color: {{VALUE}};',
-					'{{WRAPPER}} #finalamount' => 'fill: {{VALUE}}; color: {{VALUE}};',
+					$this->get_shared_accent_selectors() => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -369,7 +372,7 @@ class Booking_Single_Widget extends Widget_Base {
 			[
 				'name' => 'card_text_typography',
 				'label' => __( 'Text Typography', 'cbint' ),
-				'selector' => '{{WRAPPER}} .room-card p, {{WRAPPER}} .cart-room label #text, {{WRAPPER}} #bill-cart label #text, {{WRAPPER}} #dates-cart p',
+				'selector' => $this->get_shared_text_selectors(),
 			]
 		);
 
@@ -378,7 +381,7 @@ class Booking_Single_Widget extends Widget_Base {
 			[
 				'name' => 'card_price_typography',
 				'label' => __( 'Pricing Typography', 'cbint' ),
-				'selector' => '{{WRAPPER}} .room-card .price, {{WRAPPER}} .cart-room .price, {{WRAPPER}} #bill-cart .price',
+				'selector' => $this->get_shared_price_selectors(),
 			]
 		);
 
@@ -387,7 +390,7 @@ class Booking_Single_Widget extends Widget_Base {
 			[
 				'name' => 'card_accent_typography',
 				'label' => __( 'Accents Typography', 'cbint' ),
-				'selector' => '{{WRAPPER}} .room-card h3, {{WRAPPER}} .cart-room h4, {{WRAPPER}} #dates-cart h4, {{WRAPPER}} .grand-total',
+				'selector' => $this->get_shared_accent_selectors(),
 			]
 		);
 
@@ -409,7 +412,7 @@ class Booking_Single_Widget extends Widget_Base {
 			[
 				'name' => 'input_typography',
 				'label' => __( 'Input Typography', 'cbint' ),
-				'selector' => '{{WRAPPER}} input, {{WRAPPER}} select',
+				'selector' => $this->get_shared_input_selectors(),
 			]
 		);
 
@@ -418,7 +421,7 @@ class Booking_Single_Widget extends Widget_Base {
 			[
 				'name' => 'input_border',
 				'label' => __( 'Input Border', 'cbint' ),
-				'selector' => '{{WRAPPER}} input, {{WRAPPER}} select',
+				'selector' => $this->get_shared_input_selectors(),
 			]
 		);
 
@@ -438,7 +441,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::COLOR,
 				'default' => '',
 				'selectors' => [
-					'{{WRAPPER}} input, {{WRAPPER}} select' => 'fill: {{VALUE}}; color: {{VALUE}};',
+					$this->get_shared_input_selectors() => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -450,7 +453,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'type' => Controls_Manager::COLOR,
 				'default' => '',
 				'selectors' => [
-					'{{WRAPPER}} input, {{WRAPPER}} select' => 'background-color: {{VALUE}};',
+					$this->get_shared_input_selectors() => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -474,6 +477,7 @@ class Booking_Single_Widget extends Widget_Base {
 					'{{WRAPPER}} input:hover svg, {{WRAPPER}} input:focus svg' => 'fill: {{VALUE}};',
 					'{{WRAPPER}} select:hover, {{WRAPPER}} select:focus' => 'color: {{VALUE}};',
 					'{{WRAPPER}} select:hover svg, {{WRAPPER}} select:focus svg' => 'fill: {{VALUE}};',
+					'{{WRAPPER}} button:hover, {{WRAPPER}} button:focus' => 'color: {{VALUE}};',
 				],
 			]
 		);
@@ -486,6 +490,7 @@ class Booking_Single_Widget extends Widget_Base {
 				'selectors' => [
 					'{{WRAPPER}} input:hover, {{WRAPPER}} input:focus' => 'background-color: {{VALUE}};',
 					'{{WRAPPER}} select:hover, {{WRAPPER}} select:focus' => 'background-color: {{VALUE}};',
+					'{{WRAPPER}} button:hover, {{WRAPPER}} button:focus' => 'background-color: {{VALUE}};',
 				],
 			]
 		);
@@ -496,8 +501,9 @@ class Booking_Single_Widget extends Widget_Base {
 				'label' => __( 'Input Border Hover', 'cbint' ),
 				'type' => \Elementor\Controls_Manager::COLOR,
 				'selectors' => [
-					'{{WRAPPER}} input:hover' => 'border-color: {{VALUE}};',
-					'{{WRAPPER}} select hover:hover' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} input:hover, {{WRAPPER}} input:focus' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} select:hover, {{WRAPPER}} select:focus' => 'border-color: {{VALUE}};',
+					'{{WRAPPER}} button:hover, {{WRAPPER}} button:focus' => 'border-color: {{VALUE}};',
 				],
 			]
 		);
@@ -634,10 +640,24 @@ class Booking_Single_Widget extends Widget_Base {
 	protected function render() {
 		$post_id       = get_the_ID() ? (int) get_the_ID() : (int) get_queried_object_id();
 		$source        = cbint_get_booking_source_for_runtime( $post_id, wp_unslash( $_GET ) );
+		$source_scope  = cbint_resolve_booking_widget_source_scope(
+			[
+				'widget_id'        => $this->get_id(),
+				'source_mode'      => 'single',
+				'selected_sources' => ! empty( $source['post_id'] ) ? [ (int) $source['post_id'] ] : [],
+			],
+			[
+				'default_source_id' => ! empty( $source['post_id'] ) ? (int) $source['post_id'] : $post_id,
+				'include_unsearchable' => true,
+				'include_broken'       => true,
+			]
+		);
 		$widget_config = cbint_get_booking_script_context_from_source( $source, $post_id );
-		$widget_config['widget_id'] = $this->get_id();
-		$widget_config['post_id']   = $post_id;
-		$widget_config['active_source_id'] = (int) ( $source['post_id'] ?? 0 );
+		$widget_config['widget_id']        = $source_scope['widget_id'];
+		$widget_config['post_id']          = $post_id;
+		$widget_config['source_mode']      = $source_scope['source_mode'];
+		$widget_config['source_ids']       = $source_scope['source_ids'];
+		$widget_config['active_source_id'] = (int) $source_scope['active_source_id'];
 		$svg_path = CBINT_PLUGIN_PATH . 'images/brand-svg/Casacol_Icons_regular_Guests-14.svg';
 		$svg      = file_get_contents( $svg_path );
 		?>
@@ -646,17 +666,15 @@ class Booking_Single_Widget extends Widget_Base {
 
 		<section
 			id="rooms-layout"
-			class="cbint-booking-single"
+			class="cbint-booking-single cbint-booking-ui"
 			data-cbint-booking-single="yes"
 			data-config="<?php echo esc_attr( wp_json_encode( $widget_config ) ); ?>">
-			<div id="rooms-step-1" data-role="step-1">
-				<div id="rooms-date" data-role="date-panel">
-					<label><h3><?php echo esc_html__( 'Select your Dates', 'cbint' ); ?></h3>
-						<input type="text" id="daterange" data-role="daterange" class="flatpickr flatpickr-input" placeholder="<?php echo esc_html__( 'Check-in — Check-out', 'cbint' ); ?>" data-id="range" readonly="readonly">
-					</label>
-				</div>
-				<div id="rooms-main" data-role="rooms-main" class="visually-hidden">
-					<div id="rooms-available" data-role="rooms-available" class="">
+			<div id="rooms-step-1" class="cbint-booking-ui__step cbint-booking-ui__step--availability" data-role="step-1">
+				<?php
+				echo cbint_render_booking_date_search_panel();
+				?>
+				<div id="rooms-main" class="cbint-booking-ui__main visually-hidden" data-role="rooms-main">
+					<div id="rooms-available" class="cbint-booking-ui__results" data-role="rooms-available">
 						<div class="room-card">
 							<div class="room-header">
 								<div class="room-image">
@@ -684,98 +702,26 @@ class Booking_Single_Widget extends Widget_Base {
 							</div>
 						</div>
 					</div>
-					<div id="rooms-guests" data-role="rooms-guests">
-						<h3><?php echo esc_html__( 'Reservation Summary', 'cbint' ); ?></h3>
-						<div id="dates-cart" data-role="dates-cart"></div>
-						<div id="rooms-cart" data-role="rooms-cart"></div>
-						<div id="bill-cart" data-role="bill-cart">
-
-							<div class="bill-item subtotal">
-							    <span>Subtotal</span>
-							    <small><?php echo esc_html__( '$ USD', 'cbint' ); ?></small>
-							    <span class="amount" id="bill-subtotal">0</span>
-							</div>
-
-							<div class="bill-fees-list" id="bill-fees"></div>
-
-							<div class="bill-item total-fees">
-							    <span>Total Fees</span>
-							    <small><?php echo esc_html__( '$ USD', 'cbint' ); ?></small>
-							    <span class="amount" id="bill-total-fees">0</span>
-							</div>
-
-							<div class="bill-item grand-total">
-							    <span>Grand Total</span>
-							    <small><?php echo esc_html__( '$ USD', 'cbint' ); ?></small>
-							    <span class="amount" id="bill-grand-total">0</span>
-							</div>
-
-
-
-
-						</div>
-						<button id="rooms-go-step-2" data-role="go-step-2" disabled="true" class="disabled"><?php echo esc_html__( 'Book Now', 'cbint' ); ?></button>
-					</div>
+					<?php
+					echo cbint_render_booking_summary_panel(
+						[
+							'summary_id'     => 'rooms-guests',
+							'step_button_id' => 'rooms-go-step-2',
+						]
+					);
+					?>
 				</div>
-				<div id="room-modal" data-role="room-modal" style="display:none;">
-					<div class="room-modal-content">
-						<p class="room-modal-close"><?php echo esc_html__( 'Close&nbsp;&times;', 'cbint' ); ?></p>
-						<div class="room-modal-body" data-role="room-modal-body"></div>
+				<div id="room-modal" class="cbint-booking-ui__modal" data-role="room-modal" style="display:none;">
+					<div class="room-modal-content cbint-booking-ui__modal-content">
+						<p class="room-modal-close cbint-booking-ui__modal-close"><?php echo esc_html__( 'Close&nbsp;&times;', 'cbint' ); ?></p>
+						<div class="room-modal-body cbint-booking-ui__modal-body" data-role="room-modal-body"></div>
 					</div>
 				</div>
 			</div>
-			<div id="rooms-step-2" data-role="step-2">
-				<form id="reservation-form" data-role="reservation-form">
-					<div id="form-left" data-role="form-left">
-						<div class="double" style="display: flex; justify-content: space-between;">
-							<h3><?php echo esc_html__( 'Guest Information', 'cbint' ); ?></h3>
-							<button id="rooms-back-step-1" data-role="back-step-1"><?php echo esc_html__( 'Back to Rooms', 'cbint' ); ?></button>
-						</div>
-						<label class="single"><span><?php echo esc_html__( 'First Name', 'cbint' ); ?></span>
-							<input type="text" name="guestFirstName" required>
-						</label>
-						<label class="single"><span><?php echo esc_html__( 'Last Name', 'cbint' ); ?></span>
-							<input type="text" name="guestLastName" required>
-						</label>
-						<label class="single"><span><?php echo esc_html__( 'Email', 'cbint' ); ?></span>
-							<input type="email" name="guestEmail" required>
-						</label>
-						<label class="single"><span>Gender</span>
-							<select name="guestGender" required>
-								<option value="M"><?php echo esc_html__( 'Male', 'cbint' ); ?></option>
-								<option value="F"><?php echo esc_html__( 'Female', 'cbint' ); ?></option>
-								<option value="O"><?php echo esc_html__( 'Other', 'cbint' ); ?></option>
-							</select>
-						</label>
-						<label class="single"><span><?php echo esc_html__( 'Country', 'cbint' ); ?></span>
-							<select name="guestCountry" id="guestCountry" data-role="guest-country" required></select>
-						</label>
-
-						<label class="single"><span><?php echo esc_html__( 'Zip', 'cbint' ); ?></span>
-							<input type="text" name="guestZip" required>
-						</label>
-						<label class="single"><span><?php echo esc_html__( 'Phone', 'cbint' ); ?></span>
-							<input type="tel" name="guestPhone" id="guestPhone" data-role="guest-phone" required>
-						</label>
-						<input type="hidden" name="paymentMethod" value="credit"> 
-						<input type="hidden" name="sendEmailConfirmation" value="true"> 
-					</div>
-
-					<div id="form-right" data-role="form-right">
-						<h3><?php echo esc_html__( 'Reservation Invoice', 'cbint' ); ?></h3>
-						<div id="rooms-invoice" data-role="rooms-invoice"></div>
-						<label class="labelTerms">
-							<input type="checkbox" id="accept-terms" required>
-							<span><?php echo esc_html__( 'I have read and accept the', 'cbint' ); ?>&nbsp;<a href="#terms-container" id="show-terms"><?php echo esc_html__( 'Terms & Conditions', 'cbint' ); ?></a>.</span>
-						</label>
-
-						<input type="hidden" name="startDate" value="">
-						<input type="hidden" name="endDate" value="">
-						<input type="hidden" name="propertyID" value="">
-						<button type="submit"><?php echo esc_html__( 'Confirm Reservation', 'cbint' ); ?></button>
-					</div>
-
-				</form>
+			<div id="rooms-step-2" class="cbint-booking-ui__step cbint-booking-ui__step--reservation" data-role="step-2">
+				<?php
+				echo cbint_render_booking_reservation_form( cbint_get_booking_reservation_form_defaults() );
+				?>
 			</div>
 
 		</section>

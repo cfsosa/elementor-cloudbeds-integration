@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-sources.php';
+require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-widget-core.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-pricing.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-availability.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-rendering.php';
@@ -24,6 +25,8 @@ function cbint_register_booking_hooks() {
 	add_action( 'wp_ajax_nopriv_get_room_pricing', 'cbint_ajax_get_room_pricing' );
 	add_action( 'wp_ajax_render_room_template', 'cbint_ajax_render_room_template' );
 	add_action( 'wp_ajax_nopriv_render_room_template', 'cbint_ajax_render_room_template' );
+	add_action( 'wp_ajax_render_booking_directory_room_card', 'cbint_ajax_render_booking_directory_room_card' );
+	add_action( 'wp_ajax_nopriv_render_booking_directory_room_card', 'cbint_ajax_render_booking_directory_room_card' );
 	add_action( 'wp_ajax_prepare_bold_checkout', 'cbint_ajax_prepare_bold_checkout' );
 	add_action( 'wp_ajax_nopriv_prepare_bold_checkout', 'cbint_ajax_prepare_bold_checkout' );
 
