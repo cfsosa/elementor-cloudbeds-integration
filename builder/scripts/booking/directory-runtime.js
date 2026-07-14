@@ -3,6 +3,7 @@ import {
 	BOOKING_REVIEW_PLACEHOLDER_TEXT,
 	BOOKING_WIDGET_ROLE_MAPS,
 	bindSharedBookingFlow,
+	buildCanonicalBookingSourceContext,
 	buildBookingDirectoryRoomCardRequestData,
 	buildBookingStaySummary,
 	buildDirectoryAvailabilityRequestData,
@@ -57,6 +58,7 @@ class BookingDirectoryRuntime {
 			buildReviewExtraFields: ({ invoiceData }) => this.buildReviewExtraFields({ invoiceData }),
 			buildReservationBookingData: ({ invoiceData }) => this.buildReservationBookingData({ invoiceData }),
 			resolveCheckoutPostId: ({ invoiceData }) => this.getPrimaryCheckoutPostId(invoiceData),
+			validateReservationBooking: ({ invoiceData, bookingData, booking }) => this.validateReservationBooking({ invoiceData, bookingData, booking }),
 		});
 	}
 
@@ -409,29 +411,49 @@ class BookingDirectoryRuntime {
 	}
 
 	buildReviewExtraFields({ invoiceData }) {
-		const primaryRoom = Array.isArray(invoiceData.rooms) ? (invoiceData.rooms[0] || {}) : {};
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData);
 		const dateRange = this.getSelectedDateRange() || {};
 
 		return {
 			startDate: dateRange.checkin || '',
 			endDate: dateRange.checkout || '',
-			propertyID: primaryRoom.propertyID || '',
-			bookingSourcePostId: primaryRoom.sourcePostId || '',
+			propertyID: sourceContext.propertyId || '',
+			bookingSourcePostId: sourceContext.sourcePostId || '',
 		};
 	}
 
 	buildReservationBookingData({ invoiceData }) {
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData);
+
 		return {
+			propertyId: sourceContext.propertyId || '',
+			bookingSourcePostId: sourceContext.sourcePostId || '',
 			sourceMode: this.config.source_mode,
-			sourceIds: this.config.source_ids,
-			...invoiceData,
+			sourceIds: sourceContext.sourcePostIds,
 		};
 	}
 
 	getPrimaryCheckoutPostId(invoiceData = {}) {
-		const firstRoom = Array.isArray(invoiceData.rooms) ? invoiceData.rooms[0] : null;
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData);
 
-		return Number(firstRoom?.sourcePostId || this.$reservationForm.find('input[name="bookingSourcePostId"]').val() || 0);
+		return Number(sourceContext.sourcePostId || this.$reservationForm.find('input[name="bookingSourcePostId"]').val() || 0);
+	}
+
+	validateReservationBooking({ invoiceData, booking }) {
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData, {
+			bookingSourcePostId: booking?.source?.bookingSourcePostId || '',
+			propertyId: booking?.source?.propertyId || '',
+		});
+
+		if (sourceContext.sourcePostIds.length > 1 || sourceContext.propertyIds.length > 1) {
+			return 'Please complete one reservation per booking source in Booking Directory.';
+		}
+
+		if (!sourceContext.sourcePostId || !sourceContext.propertyId) {
+			return 'We could not resolve the selected booking source for this reservation.';
+		}
+
+		return '';
 	}
 }
 

@@ -2,7 +2,7 @@
 /*
 Plugin Name: Elementor Cloudbeds Integration
 Description: Cloudbeds Integration for Booking post type
-Version: 1.4.16
+Version: 1.5.0
 Author: Casacol
 */
 
@@ -21,7 +21,7 @@ require_once plugin_dir_path(__FILE__) . 'includes/cbint-options.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-payments.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-booking.php';
 require_once plugin_dir_path(__FILE__) . 'includes/cbint-confirmation.php';
-define( 'CBINT_PLUGIN_VERSION', '1.4.15' );
+define( 'CBINT_PLUGIN_VERSION', '1.5.0' );
 define( 'CBINT_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 
 
@@ -182,21 +182,36 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 		];
 	}
 
-	$booking_payload = json_decode( (string) $transaction->booking, true );
-	$attempt_count   = (int) ( $transaction->reservation_attempt_count ?? 0 ) + 1;
-	$attempted_at    = current_time( 'mysql' );
+	$source_record      = cbint_get_booking_source( (int) $transaction->post_id );
+	$booking_payload    = cbint_apply_canonical_booking_source_fallbacks(
+		cbint_prepare_canonical_booking_storage_value( (string) $transaction->booking ),
+		$source_record
+	);
+	$attempt_count      = (int) ( $transaction->reservation_attempt_count ?? 0 ) + 1;
+	$attempted_at       = current_time( 'mysql' );
+	$diagnostic_context = [
+		'attempt'        => $attempt_count,
+		'transaction_id' => (int) $transaction->id,
+		'post_id'        => (int) $transaction->post_id,
+		'event_source'   => $event_source,
+	];
+	$validation_issues = cbint_get_canonical_booking_validation_issues( $booking_payload );
 
-	if ( ! is_array( $booking_payload ) || empty( $booking_payload ) ) {
-		$error_message = 'Reservation payload is missing or invalid.';
+	if ( empty( $booking_payload['rooms'] ) || ! empty( $validation_issues ) ) {
+		$error_message = ! empty( $validation_issues )
+			? cbint_get_canonical_booking_validation_message( $validation_issues )
+			: 'Reservation payload is missing or invalid.';
+		$diagnostics   = cbint_build_cloudbeds_reservation_attempt_diagnostics( $booking_payload, [], [ 'error' => $error_message ], $diagnostic_context );
 		$response_context = $payment_context;
 		$response_context['reservation_state'] = 'failed';
 
 		cbint_update_transaction_payment_state( $transaction->id, $payment_context, [
+			'booking'                     => $booking_payload,
 			'reservation_status'          => 'failed',
 			'reservation_attempt_count'   => $attempt_count,
 			'reservation_last_attempt_at' => $attempted_at,
 			'reservation_last_error'      => $error_message,
-			'reservation_last_response'   => wp_json_encode( [ 'error' => $error_message ] ),
+			'reservation_last_response'   => wp_json_encode( $diagnostics ),
 		] );
 
 		cbint_log_payment_event( $payment_context, [
@@ -205,8 +220,9 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 			'event_source'   => $event_source,
 			'event_type'     => 'reservation_failed',
 			'payload'        => [
-				'error'   => $error_message,
-				'attempt' => $attempt_count,
+				'error'       => $error_message,
+				'attempt'     => $attempt_count,
+				'diagnostics' => $diagnostics,
 			],
 		] );
 
@@ -218,7 +234,13 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 		];
 	}
 
+	$reservation_request = cbint_prepare_cloudbeds_reservation_submission( $booking_payload );
+	$booking_payload     = $reservation_request['canonical'];
+	$cloudbeds_payload   = $reservation_request['payload'];
+	$attempt_diagnostics = cbint_build_cloudbeds_reservation_attempt_diagnostics( $booking_payload, $cloudbeds_payload, null, $diagnostic_context );
+
 	cbint_update_transaction_payment_state( $transaction->id, $payment_context, [
+		'booking'                     => $booking_payload,
 		'reservation_status'          => 'processing',
 		'reservation_attempt_count'   => $attempt_count,
 		'reservation_last_attempt_at' => $attempted_at,
@@ -228,16 +250,20 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 	cbint_log_payment_event( $payment_context, [
 		'transaction_id' => $transaction->id,
 		'post_id'        => $transaction->post_id,
-		'event_source'   => $event_source,
-		'event_type'     => 'reservation_attempted',
-		'payload'        => [
-			'attempt' => $attempt_count,
-		],
+			'event_source'   => $event_source,
+			'event_type'     => 'reservation_attempted',
+			'payload'        => [
+				'attempt'        => $attempt_count,
+				'booking_schema' => $booking_payload['schema'] ?? '',
+				'diagnostics'    => $attempt_diagnostics,
+				'reservation_payload' => $cloudbeds_payload,
+			],
 	] );
 
 	$response = cloudbeds_post_reservation( $transaction->post_id, $booking_payload );
 
 	if ( ! empty( $response['reservationID'] ) ) {
+		$diagnostics = cbint_build_cloudbeds_reservation_attempt_diagnostics( $booking_payload, $cloudbeds_payload, $response, $diagnostic_context );
 		$payment_context = cbint_build_payment_context( [
 			'provider'               => $payment_context['provider'],
 			'environment'            => $payment_context['environment'],
@@ -255,13 +281,14 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 		] );
 
 		cbint_update_transaction_payment_state( $transaction->id, $payment_context, [
+			'booking'                     => $booking_payload,
 			'legacy_cloudbeds'           => $response['reservationID'],
 			'reservation_id'             => $response['reservationID'],
 			'reservation_status'         => 'confirmed',
 			'reservation_attempt_count'  => $attempt_count,
 			'reservation_last_attempt_at'=> $attempted_at,
 			'reservation_last_error'     => '',
-			'reservation_last_response'  => wp_json_encode( $response ),
+			'reservation_last_response'  => wp_json_encode( $diagnostics ),
 		] );
 
 		cbint_log_payment_event( $payment_context, [
@@ -269,7 +296,7 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 			'post_id'        => $transaction->post_id,
 			'event_source'   => $event_source,
 			'event_type'     => 'reservation_confirmed',
-			'payload'        => $response,
+			'payload'        => $diagnostics,
 		] );
 
 		return [
@@ -282,27 +309,30 @@ function cbint_submit_reservation_for_transaction( $transaction, array $payment_
 	}
 
 	$error_message = cbint_get_reservation_failure_message( $response );
+	$diagnostics   = cbint_build_cloudbeds_reservation_attempt_diagnostics( $booking_payload, $cloudbeds_payload, $response, $diagnostic_context );
 	$response_context = $payment_context;
 	$response_context['reservation_state'] = 'failed';
 
 	cbint_update_transaction_payment_state( $transaction->id, $payment_context, [
+		'booking'                     => $booking_payload,
 		'reservation_status'          => 'failed',
 		'reservation_attempt_count'   => $attempt_count,
 		'reservation_last_attempt_at' => $attempted_at,
 		'reservation_last_error'      => $error_message,
-		'reservation_last_response'   => wp_json_encode( $response ),
+		'reservation_last_response'   => wp_json_encode( $diagnostics ),
 	] );
 
 	cbint_log_payment_event( $payment_context, [
 		'transaction_id' => $transaction->id,
-		'post_id'        => $transaction->post_id,
-		'event_source'   => $event_source,
-		'event_type'     => 'reservation_failed',
-		'payload'        => [
-			'error'    => $error_message,
-			'response' => $response,
-			'attempt'  => $attempt_count,
-		],
+			'post_id'        => $transaction->post_id,
+			'event_source'   => $event_source,
+			'event_type'     => 'reservation_failed',
+			'payload'        => [
+				'error'       => $error_message,
+				'response'    => $response,
+				'attempt'     => $attempt_count,
+				'diagnostics' => $diagnostics,
+			],
 	] );
 
 	return [
@@ -379,6 +409,11 @@ function cbint_finalize_bold_transaction_by_reference( $reference_id, array $arg
 	$retry_count       = (int) $transaction->retry_count;
 	$last_retry_at     = $transaction->last_retry_at ?: null;
 	$retry_after       = $transaction->retry_after ?: null;
+	$transaction_source  = cbint_get_booking_source( (int) $transaction->post_id );
+	$transaction_booking = cbint_apply_canonical_booking_source_fallbacks(
+		cbint_prepare_canonical_booking_storage_value( (string) $transaction->booking ),
+		$transaction_source
+	);
 
 	if ( $event_source === 'cron' ) {
 		$retry_count   += 1;
@@ -400,7 +435,7 @@ function cbint_finalize_bold_transaction_by_reference( $reference_id, array $arg
 					'error' => $status_payload->get_error_message(),
 					'data'  => $status_payload->get_error_data(),
 				],
-				'booking_payload'        => ! empty( $transaction->booking ) ? (array) json_decode( $transaction->booking, true ) : [],
+				'booking_payload'        => $transaction_booking,
 				'cloudbeds_reference'    => $transaction->reservation_id ?: $transaction->cloudbeds,
 				'retry_count'            => $retry_count,
 				'retry_after'            => $retry_after,
@@ -409,7 +444,9 @@ function cbint_finalize_bold_transaction_by_reference( $reference_id, array $arg
 				'touchpoint'             => $touchpoint,
 			] );
 
-			cbint_update_transaction_payment_state( $transaction->id, $error_context );
+			cbint_update_transaction_payment_state( $transaction->id, $error_context, [
+				'booking' => $transaction_booking,
+			] );
 
 			return [
 				'status'          => 'fetch_error',
@@ -438,7 +475,7 @@ function cbint_finalize_bold_transaction_by_reference( $reference_id, array $arg
 		'gateway_reference'      => cbint_extract_bold_status_reference( $status_payload ) ?: $reference_id,
 		'gateway_transaction_id' => cbint_extract_bold_status_gateway_transaction_id( $status_payload ) ?: (string) $transaction->gateway_transaction_id,
 		'gateway_payload'        => $status_payload,
-		'booking_payload'        => ! empty( $transaction->booking ) ? (array) json_decode( $transaction->booking, true ) : [],
+		'booking_payload'        => $transaction_booking,
 		'cloudbeds_reference'    => $transaction->reservation_id ?: $transaction->cloudbeds,
 		'retry_count'            => $retry_count,
 		'retry_after'            => $retry_after,
@@ -451,6 +488,7 @@ function cbint_finalize_bold_transaction_by_reference( $reference_id, array $arg
 	$raw_payload_to_store = $raw_payload !== '' ? $raw_payload : wp_json_encode( $status_payload );
 
 	cbint_update_transaction_payment_state( $transaction->id, $payment_context, [
+		'booking'            => $transaction_booking,
 		'raw_payload'        => $raw_payload_to_store,
 		'legacy_payload'     => $raw_payload_to_store,
 		'legacy_status'      => $gateway_status ?: $transaction->status,
@@ -760,11 +798,12 @@ function cbint_backfill_transactions_table() {
 
 	$table = $wpdb->prefix . 'booking_transactions';
 	$rows = $wpdb->get_results(
-		"SELECT id, status, cloudbeds, invoice, payload, payment_provider, payment_environment, reference_id, gateway_transaction_id, internal_status, gateway_status, reservation_id, reservation_status, reservation_attempt_count, reservation_last_attempt_at, reservation_last_error, reservation_last_response, retry_count, raw_payload FROM $table",
+		"SELECT id, status, cloudbeds, invoice, payload, booking, payment_provider, payment_environment, reference_id, gateway_transaction_id, internal_status, gateway_status, reservation_id, reservation_status, reservation_attempt_count, reservation_last_attempt_at, reservation_last_error, reservation_last_response, retry_count, raw_payload FROM $table",
 		ARRAY_A
 	);
 
 	foreach ( $rows as $row ) {
+		$row_source = cbint_get_booking_source( (int) $row['post_id'] );
 		$payment_context = cbint_build_payment_context( [
 			'provider'               => $row['payment_provider'] ?: 'legacy_gateway',
 			'environment'            => $row['payment_environment'] ?: 'legacy',
@@ -780,6 +819,7 @@ function cbint_backfill_transactions_table() {
 		$wpdb->update(
 			$table,
 			[
+				'booking'               => ! empty( $row['booking'] ) ? wp_json_encode( cbint_apply_canonical_booking_source_fallbacks( cbint_prepare_canonical_booking_storage_value( $row['booking'] ), $row_source ) ) : $row['booking'],
 				'payment_provider'       => $row['payment_provider'] ?: 'legacy_gateway',
 				'payment_environment'    => $row['payment_environment'] ?: 'legacy',
 				'reference_id'           => $row['reference_id'] ?: $row['invoice'],
@@ -795,7 +835,7 @@ function cbint_backfill_transactions_table() {
 				'raw_payload'            => $row['raw_payload'] ?: $row['payload'],
 			],
 			[ 'id' => (int) $row['id'] ],
-			[ '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s' ],
+			[ '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s', '%s' ],
 			[ '%d' ]
 		);
 	}
@@ -847,6 +887,10 @@ function cbint_update_transaction_payment_state( $transaction_id, array $payment
 		$updates['raw_payload'] = $extra['raw_payload'];
 	}
 
+	if ( array_key_exists( 'booking', $extra ) ) {
+		$updates['booking'] = wp_json_encode( cbint_prepare_canonical_booking_storage_value( $extra['booking'] ) );
+	}
+
 	if ( array_key_exists( 'reservation_id', $extra ) ) {
 		$updates['reservation_id'] = $extra['reservation_id'];
 	}
@@ -888,6 +932,10 @@ function cbint_update_transaction_payment_state( $transaction_id, array $payment
 	];
 
 	if ( array_key_exists( 'raw_payload', $extra ) ) {
+		$formats[] = '%s';
+	}
+
+	if ( array_key_exists( 'booking', $extra ) ) {
 		$formats[] = '%s';
 	}
 
@@ -940,6 +988,10 @@ function booking_save_transaction( $data ) {
 	global $wpdb;
 	cbint_ensure_payment_storage_schema();
 	$table = $wpdb->prefix . 'booking_transactions';
+	$booking_source = cbint_get_booking_source( isset( $data['post_id'] ) ? (int) $data['post_id'] : 0 );
+	$canonical_booking = array_key_exists( 'booking', $data )
+		? cbint_apply_canonical_booking_source_fallbacks( cbint_prepare_canonical_booking_storage_value( $data['booking'] ), $booking_source )
+		: [];
 	$payment_context = cbint_build_payment_context( [
 		'provider'               => $data['payment_provider'] ?? 'legacy_gateway',
 		'environment'            => $data['payment_environment'] ?? 'legacy',
@@ -947,7 +999,7 @@ function booking_save_transaction( $data ) {
 		'gateway_reference'      => array_key_exists( 'reference_id', $data ) ? $data['reference_id'] : ( $data['invoice'] ?? '' ),
 		'gateway_transaction_id' => array_key_exists( 'gateway_transaction_id', $data ) ? $data['gateway_transaction_id'] : ( $data['invoice'] ?? '' ),
 		'gateway_payload'        => isset( $data['payload'] ) ? json_decode( (string) $data['payload'], true ) : [],
-		'booking_payload'        => isset( $data['booking'] ) ? json_decode( (string) $data['booking'], true ) : [],
+		'booking_payload'        => $canonical_booking,
 		'cloudbeds_reference'    => $data['reservation_id'] ?? $data['cloudbeds'] ?? '',
 		'retry_count'            => $data['retry_count'] ?? 0,
 		'retry_after'            => $data['retry_after'] ?? null,
@@ -955,6 +1007,10 @@ function booking_save_transaction( $data ) {
 		'last_status_check_at'   => $data['last_status_check_at'] ?? null,
 		'touchpoint'             => $data['touchpoint'] ?? 'transaction.insert',
 	] );
+
+	if ( array_key_exists( 'booking', $data ) ) {
+		$data['booking'] = $canonical_booking;
+	}
 
 	$row = cbint_prepare_transaction_record( $data, $payment_context );
 	$wpdb->insert( $table, $row, cbint_get_transaction_formats() );

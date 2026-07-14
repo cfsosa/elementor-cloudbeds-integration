@@ -5,7 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 function cbint_cloudbeds_post_reservation( $post_id, array $booking ) {
-	$booking_payload = http_build_query( $booking );
+	$reservation_request = cbint_prepare_cloudbeds_reservation_submission( $booking );
+	$booking_payload     = http_build_query( $reservation_request['payload'] );
 	$token           = cb_get_token( $post_id );
 	$headers         = [
 		'accept: application/json',
@@ -25,15 +26,11 @@ function cbint_cloudbeds_post_reservation( $post_id, array $booking ) {
 		];
 	}
 
-	error_log( wp_json_encode( $response ) );
-
 	return $response;
 }
 
 function cbint_parse_prepare_bold_checkout_request( array $request = [] ) {
 	$requested_post_id = isset( $request['postid'] ) ? (int) $request['postid'] : 0;
-	$source            = cbint_get_booking_source_for_runtime( $requested_post_id, $request );
-	$source_post_id    = (int) ( $source['post_id'] ?? $requested_post_id );
 	$total             = isset( $request['total'] ) ? $request['total'] : 0;
 	$currency          = isset( $request['currency'] ) ? $request['currency'] : 'COP';
 	$current_url       = isset( $request['current_url'] ) ? esc_url_raw( (string) $request['current_url'] ) : '';
@@ -48,8 +45,22 @@ function cbint_parse_prepare_bold_checkout_request( array $request = [] ) {
 		$booking = [];
 	}
 
-	$checkin  = sanitize_text_field( (string) ( $booking['startDate'] ?? ( $request['checkin'] ?? '' ) ) );
-	$checkout = sanitize_text_field( (string) ( $booking['endDate'] ?? ( $request['checkout'] ?? '' ) ) );
+	$booking  = cbint_build_canonical_booking_payload( $booking );
+	$booking_source_post_id = (int) ( $booking['source']['booking_source_post_id'] ?? 0 );
+	$runtime_post_id        = $booking_source_post_id > 0 ? $booking_source_post_id : $requested_post_id;
+	$source                 = cbint_get_booking_source_for_runtime(
+		$runtime_post_id,
+		array_merge(
+			$request,
+			[
+				'postid' => $runtime_post_id,
+			]
+		)
+	);
+	$source_post_id = (int) ( $source['post_id'] ?? $runtime_post_id );
+	$booking        = cbint_apply_canonical_booking_source_fallbacks( $booking, $source );
+	$checkin  = sanitize_text_field( (string) ( $booking['stay']['start_date'] ?? ( $request['checkin'] ?? '' ) ) );
+	$checkout = sanitize_text_field( (string) ( $booking['stay']['end_date'] ?? ( $request['checkout'] ?? '' ) ) );
 
 	if ( $checkin === '' ) {
 		$checkin = wp_date( 'Y-m-d' );
@@ -77,6 +88,19 @@ function cbint_prepare_single_booking_checkout( array $request = [] ) {
 
 	if ( empty( $source ) ) {
 		return new WP_Error( 'cbint_invalid_booking_post', 'A valid booking post is required to prepare checkout.' );
+	}
+
+	$payload['booking'] = cbint_apply_canonical_booking_source_fallbacks( $payload['booking'], $source );
+	$validation_issues  = cbint_get_canonical_booking_validation_issues( $payload['booking'] );
+
+	if ( ! empty( $validation_issues ) ) {
+		return new WP_Error(
+			'cbint_invalid_booking_payload',
+			cbint_get_canonical_booking_validation_message( $validation_issues ),
+			[
+				'validation_issues' => $validation_issues,
+			]
+		);
 	}
 
 	$prepared = cbint_prepare_bold_checkout_data(

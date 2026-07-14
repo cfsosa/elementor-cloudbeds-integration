@@ -757,16 +757,17 @@ function cbint_format_datetime_or_null( $value ) {
 
 function cbint_prepare_transaction_record( array $data, array $payment_context ) {
 	$payload = $data['payload'] ?? '';
+	$booking = '';
 
 	if ( is_array( $payload ) || is_object( $payload ) ) {
 		$payload = wp_json_encode( $payload );
 	}
 
-	$booking = $data['booking'] ?? '';
-
-	if ( is_array( $booking ) || is_object( $booking ) ) {
-		$booking = wp_json_encode( $booking );
+	if ( array_key_exists( 'booking', $data ) ) {
+		$booking = wp_json_encode( cbint_prepare_canonical_booking_storage_value( $data['booking'] ) );
 	}
+
+	$canonical_booking = $booking !== '' ? json_decode( $booking, true ) : [];
 
 	$reservation_id = '';
 
@@ -779,8 +780,8 @@ function cbint_prepare_transaction_record( array $data, array $payment_context )
 	return [
 		'post_id'                => isset( $data['post_id'] ) ? (int) $data['post_id'] : 0,
 		'status'                 => (string) ( $data['status'] ?? $payment_context['gateway_status'] ?? '' ),
-		'checkin'                => (string) ( $data['checkin'] ?? '' ),
-		'checkout'               => (string) ( $data['checkout'] ?? '' ),
+		'checkin'                => (string) ( $data['checkin'] ?? ( $canonical_booking['stay']['start_date'] ?? '' ) ),
+		'checkout'               => (string) ( $data['checkout'] ?? ( $canonical_booking['stay']['end_date'] ?? '' ) ),
 		'total'                  => isset( $data['total'] ) ? (float) $data['total'] : 0.0,
 		'cloudbeds'              => (string) ( $data['cloudbeds'] ?? '' ),
 		'invoice'                => (string) ( $data['invoice'] ?? $payment_context['gateway_reference'] ?? '' ),

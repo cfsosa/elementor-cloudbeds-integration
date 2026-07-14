@@ -9,6 +9,7 @@ require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-widget-core.ph
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-pricing.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-availability.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-rendering.php';
+require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-reservation-model.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-checkout.php';
 require_once plugin_dir_path( __FILE__ ) . 'booking/cbint-booking-elementor.php';
 

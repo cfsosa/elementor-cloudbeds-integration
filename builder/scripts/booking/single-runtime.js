@@ -2,6 +2,7 @@ import {
 	BOOKING_WIDGET_ROLE_MAPS,
 	bindSharedBookingFlow,
 	buildBookingAvailabilityRequestData,
+	buildCanonicalBookingSourceContext,
 	buildBookingRoomTemplateRequestData,
 	createBookingWidgetRuntimeContext,
 	getBookingDateRangeFromValue,
@@ -66,6 +67,7 @@ class BookingSingleRuntime {
 	bindEvents() {
 		bindSharedBookingFlow(this, {
 			buildReviewExtraFields: ({ invoiceData }) => this.buildReviewExtraFields({ invoiceData }),
+			buildReservationBookingData: ({ invoiceData }) => this.buildReservationBookingData({ invoiceData }),
 			resolveCheckoutPostId: ({ invoiceData }) => this.getPrimaryCheckoutPostId(invoiceData),
 		});
 	}
@@ -195,21 +197,41 @@ class BookingSingleRuntime {
 	}
 
 	buildReviewExtraFields({ invoiceData }) {
-		const primaryRoom = Array.isArray(invoiceData.rooms) ? (invoiceData.rooms[0] || {}) : {};
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData, {
+			propertyId: this.config.property,
+			bookingSourcePostId: this.config.id || this.config.post_id || 0,
+		});
 		const dateRange = this.getSelectedDateRange() || {};
 
 		return {
 			startDate: dateRange.checkin || '',
 			endDate: dateRange.checkout || '',
-			propertyID: primaryRoom.propertyID || this.config.property,
-			bookingSourcePostId: primaryRoom.sourcePostId || this.config.id,
+			propertyID: sourceContext.propertyId || this.config.property,
+			bookingSourcePostId: sourceContext.sourcePostId || this.config.id,
+		};
+	}
+
+	buildReservationBookingData({ invoiceData }) {
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData, {
+			propertyId: this.config.property,
+			bookingSourcePostId: this.config.id || this.config.post_id || 0,
+		});
+		const sourcePostId = Number(sourceContext.sourcePostId || this.config.id || this.config.post_id || 0);
+
+		return {
+			propertyId: sourceContext.propertyId || this.config.property,
+			bookingSourcePostId: sourcePostId,
+			sourceMode: this.config.source_mode || 'single',
+			sourceIds: sourceContext.sourcePostIds.length > 0 ? sourceContext.sourcePostIds : (sourcePostId > 0 ? [sourcePostId] : []),
 		};
 	}
 
 	getPrimaryCheckoutPostId(invoiceData = {}) {
-		const firstRoom = Array.isArray(invoiceData.rooms) ? invoiceData.rooms[0] : null;
+		const sourceContext = buildCanonicalBookingSourceContext(invoiceData, {
+			bookingSourcePostId: this.config.id || this.config.post_id || 0,
+		});
 
-		return Number(firstRoom?.sourcePostId || this.$reservationForm.find('input[name="bookingSourcePostId"]').val() || this.config.id || this.config.post_id || 0);
+		return Number(sourceContext.sourcePostId || this.$reservationForm.find('input[name="bookingSourcePostId"]').val() || this.config.id || this.config.post_id || 0);
 	}
 }
 

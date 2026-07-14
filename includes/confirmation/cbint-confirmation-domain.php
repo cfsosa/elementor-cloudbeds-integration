@@ -107,20 +107,14 @@ function cbint_build_confirmation_payment_context( $transaction ) {
 }
 
 function cbint_get_confirmation_guest_counts( array $booking_payload ) {
-	$invoice_data = isset( $booking_payload['invoiceData'] ) && is_array( $booking_payload['invoiceData'] )
-		? $booking_payload['invoiceData']
-		: [];
-	$adult_rows   = isset( $invoice_data['adults'] ) && is_array( $invoice_data['adults'] ) ? $invoice_data['adults'] : [];
-	$child_rows   = isset( $invoice_data['children'] ) && is_array( $invoice_data['children'] ) ? $invoice_data['children'] : [];
+	$canonical   = cbint_build_canonical_booking_payload( $booking_payload );
+	$rooms       = isset( $canonical['rooms'] ) && is_array( $canonical['rooms'] ) ? $canonical['rooms'] : [];
 	$adult_count  = 0;
 	$child_count  = 0;
 
-	foreach ( $adult_rows as $row ) {
-		$adult_count += isset( $row['quantity'] ) ? (int) $row['quantity'] : 0;
-	}
-
-	foreach ( $child_rows as $row ) {
-		$child_count += isset( $row['quantity'] ) ? (int) $row['quantity'] : 0;
+	foreach ( $rooms as $room ) {
+		$adult_count += isset( $room['adults'] ) ? (int) $room['adults'] : 0;
+		$child_count += isset( $room['children'] ) ? (int) $room['children'] : 0;
 	}
 
 	return [
@@ -131,14 +125,12 @@ function cbint_get_confirmation_guest_counts( array $booking_payload ) {
 }
 
 function cbint_get_confirmation_room_summary( array $booking_payload ) {
-	$invoice_data = isset( $booking_payload['invoiceData'] ) && is_array( $booking_payload['invoiceData'] )
-		? $booking_payload['invoiceData']
-		: [];
-	$rooms        = isset( $invoice_data['rooms'] ) && is_array( $invoice_data['rooms'] ) ? $invoice_data['rooms'] : [];
-	$summary      = [];
+	$canonical = cbint_build_canonical_booking_payload( $booking_payload );
+	$rooms     = isset( $canonical['rooms'] ) && is_array( $canonical['rooms'] ) ? $canonical['rooms'] : [];
+	$summary   = [];
 
 	foreach ( $rooms as $room ) {
-		$room_name = trim( (string) ( $room['roomName'] ?? '' ) );
+		$room_name = trim( (string) ( $room['room_name'] ?? '' ) );
 
 		if ( $room_name === '' ) {
 			$room_name = 'Room';
@@ -361,9 +353,10 @@ function cbint_build_confirmation_view_model() {
 
 	$reservation_id    = cbint_get_confirmation_reservation_id( $transaction );
 	$property_name     = $transaction->post_id ? get_the_title( (int) $transaction->post_id ) : '';
+	$canonical_booking = cbint_build_canonical_booking_payload( $booking_payload );
 	$guest_counts      = cbint_get_confirmation_guest_counts( $booking_payload );
 	$rooms             = cbint_get_confirmation_room_summary( $booking_payload );
-	$guest_name        = trim( implode( ' ', array_filter( [ $booking_payload['guestFirstName'] ?? '', $booking_payload['guestLastName'] ?? '' ] ) ) );
+	$guest_name        = trim( implode( ' ', array_filter( [ $canonical_booking['guest']['first_name'] ?? '', $canonical_booking['guest']['last_name'] ?? '' ] ) ) );
 	$currency          = $gateway_payload['currency'] ?? '';
 	$nights            = cbint_get_confirmation_nights( $transaction->checkin ?? '', $transaction->checkout ?? '' );
 	$payment_state     = $payment_context['payment_state'] ?? 'unknown';
@@ -389,7 +382,7 @@ function cbint_build_confirmation_view_model() {
 		'descriptor'             => $descriptor,
 		'property_name'          => $property_name,
 		'guest_name'             => $guest_name,
-		'guest_email'            => $booking_payload['guestEmail'] ?? '',
+		'guest_email'            => $canonical_booking['guest']['email'] ?? '',
 		'checkin_label'          => cbint_format_confirmation_date( $transaction->checkin ?? '' ),
 		'checkout_label'         => cbint_format_confirmation_date( $transaction->checkout ?? '' ),
 		'nights'                 => $nights,

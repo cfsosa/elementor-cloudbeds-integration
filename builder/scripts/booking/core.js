@@ -872,16 +872,190 @@ export function setBookingReviewState({
 	$roomsInvoice.data('total', grandTotal);
 }
 
-export function serializeBookingReservation($reservationForm, extraBookingData = {}) {
+export function serializeBookingReservationForm($reservationForm) {
 	const booking = {};
 
 	$reservationForm.serializeArray().forEach((field) => {
 		booking[field.name] = field.value;
 	});
 
+	return booking;
+}
+
+export function buildCanonicalBookingRooms(invoiceData = {}) {
+	const rooms = Array.isArray(invoiceData.rooms) ? invoiceData.rooms : [];
+	const adults = Array.isArray(invoiceData.adults) ? invoiceData.adults : [];
+	const children = Array.isArray(invoiceData.children) ? invoiceData.children : [];
+
+	return rooms.map((room) => ({
+		roomTypeId: String(room.roomTypeID || ''),
+		roomName: String(room.roomName || ''),
+		roomId: String(room.roomID || ''),
+		quantity: Number.parseInt(room.quantity, 10) || 1,
+		rateId: Number.parseInt(room.rateID, 10) || 0,
+		adults: adults.find((item) => item.roomID === room.roomID)?.quantity || 0,
+		children: children.find((item) => item.roomID === room.roomID)?.quantity || 0,
+		propertyId: String(room.propertyID || ''),
+		sourcePostId: Number.parseInt(room.sourcePostId, 10) || 0,
+		selectionKey: String(room.selectionKey || ''),
+		lineTotal: Number(room.lineTotal || 0),
+	}));
+}
+
+export function buildCanonicalBookingSourceContext(invoiceData = {}, fallback = {}) {
+	const rooms = Array.isArray(invoiceData.rooms) ? invoiceData.rooms : [];
+	const primaryRoom = rooms[0] || {};
+	const sourcePostIds = [...new Set(
+		rooms
+			.map((room) => Number.parseInt(room?.sourcePostId, 10) || 0)
+			.filter((sourcePostId) => sourcePostId > 0)
+	)];
+	const propertyIds = [...new Set(
+		rooms
+			.map((room) => String(room?.propertyID || '').trim())
+			.filter(Boolean)
+	)];
+	const fallbackSourcePostId = Number.parseInt(
+		fallback.bookingSourcePostId || fallback.sourcePostId || 0,
+		10
+	) || 0;
+	const fallbackPropertyId = String(fallback.propertyId || fallback.propertyID || '').trim();
+	const sourcePostId = Number.parseInt(primaryRoom.sourcePostId, 10) || fallbackSourcePostId;
+	const propertyId = String(primaryRoom.propertyID || fallbackPropertyId || '').trim();
+
+	if (sourcePostId > 0 && sourcePostIds.length === 0) {
+		sourcePostIds.push(sourcePostId);
+	}
+
+	if (propertyId && propertyIds.length === 0) {
+		propertyIds.push(propertyId);
+	}
+
 	return {
-		...booking,
-		...extraBookingData,
+		primaryRoom,
+		sourcePostId,
+		propertyId,
+		sourcePostIds,
+		propertyIds,
+	};
+}
+
+export function getBookingReservationValidationMessage(invoiceData = {}, booking = {}) {
+	const rooms = Array.isArray(invoiceData.rooms) ? invoiceData.rooms : [];
+	const adults = Array.isArray(invoiceData.adults) ? invoiceData.adults : [];
+	const children = Array.isArray(invoiceData.children) ? invoiceData.children : [];
+	const sourceContext = buildCanonicalBookingSourceContext(invoiceData, {
+		bookingSourcePostId: booking?.source?.bookingSourcePostId || '',
+		propertyId: booking?.source?.propertyId || '',
+	});
+
+	if (!rooms.length) {
+		return 'Select at least one room before continuing.';
+	}
+
+	if (!booking?.stay?.startDate || !booking?.stay?.endDate) {
+		return 'Select a valid check-in and check-out date before continuing.';
+	}
+
+	if (!booking?.source?.propertyId || !booking?.source?.bookingSourcePostId) {
+		return 'We could not resolve the selected booking source for this reservation.';
+	}
+
+	if (sourceContext.sourcePostIds.length > 1 || sourceContext.propertyIds.length > 1) {
+		return 'Please complete one reservation per booking source before continuing.';
+	}
+
+	for (const room of rooms) {
+		const roomId = String(room?.roomID || '');
+		const roomTypeId = String(room?.roomTypeID || '');
+		const rateId = Number.parseInt(room?.rateID, 10) || 0;
+		const propertyId = String(room?.propertyID || '').trim();
+		const sourcePostId = Number.parseInt(room?.sourcePostId, 10) || 0;
+		const adultsRow = adults.find((item) => item.roomID === roomId);
+		const childrenRow = children.find((item) => item.roomID === roomId);
+		const adultCount = Number.parseInt(adultsRow?.quantity, 10) || 0;
+		const childCount = Number.parseInt(childrenRow?.quantity, 10) || 0;
+
+		if (!roomTypeId) {
+			return 'We could not resolve one of the selected room types. Please select the room again.';
+		}
+
+		if (!rateId) {
+			return 'Select a rate for each room before continuing.';
+		}
+
+		if (!propertyId || !sourcePostId) {
+			return 'We could not resolve the selected booking source for this reservation.';
+		}
+
+		if (adultCount < 1 || (adultCount + childCount) < 1) {
+			return 'Select at least one adult for each reserved room before continuing.';
+		}
+	}
+
+	for (const room of Array.isArray(booking?.rooms) ? booking.rooms : []) {
+		const adultCount = Number.parseInt(room?.adults, 10) || 0;
+		const childCount = Number.parseInt(room?.children, 10) || 0;
+
+		if (!room?.roomTypeId) {
+			return 'We could not resolve one of the selected room types. Please select the room again.';
+		}
+
+		if (!(Number.parseInt(room?.rateId, 10) || 0)) {
+			return 'Select a rate for each room before continuing.';
+		}
+
+		if (adultCount < 1 || (adultCount + childCount) < 1) {
+			return 'Select at least one adult for each reserved room before continuing.';
+		}
+	}
+
+	return '';
+}
+
+// Canonical booking data stays internal to the plugin. Cloudbeds field names
+// are produced later by the dedicated backend serializer.
+export function buildCanonicalBookingPayload({
+	formBooking = {},
+	invoiceData = {},
+	currency = '',
+	totalAll = 0,
+	totalFees = 0,
+	grandTotal = 0,
+	extraBookingData = {},
+} = {}) {
+	return {
+		schema: 'cbint.booking.v1',
+		guest: {
+			firstName: String(formBooking.guestFirstName || ''),
+			lastName: String(formBooking.guestLastName || ''),
+			email: String(formBooking.guestEmail || ''),
+			gender: String(formBooking.guestGender || ''),
+			country: String(formBooking.guestCountry || ''),
+			zip: String(formBooking.guestZip || ''),
+			phone: String(formBooking.guestPhone || ''),
+		},
+		stay: {
+			startDate: String(formBooking.startDate || ''),
+			endDate: String(formBooking.endDate || ''),
+		},
+		payment: {
+			method: String(formBooking.paymentMethod || 'credit'),
+			sendEmailConfirmation: String(formBooking.sendEmailConfirmation || ''),
+		},
+		source: {
+			propertyId: String(formBooking.propertyID || extraBookingData.propertyId || ''),
+			bookingSourcePostId: Number.parseInt(formBooking.bookingSourcePostId || extraBookingData.bookingSourcePostId, 10) || 0,
+			sourceMode: String(extraBookingData.sourceMode || ''),
+			sourceIds: normalizeSourceIds(extraBookingData.sourceIds || []),
+		},
+		pricing: {
+			currency: String(currency || ''),
+			subtotal: Number(totalAll || 0),
+			totalFees: Number(totalFees || 0),
+			grandTotal: Number(grandTotal || 0),
+		},
+		rooms: buildCanonicalBookingRooms(invoiceData),
 	};
 }
 
@@ -919,6 +1093,12 @@ export function openPreparedCheckout({
 	checkout.open();
 
 	return true;
+}
+
+export function showBookingSubmissionError($formRight, message = 'We could not prepare this booking.') {
+	if ($formRight && $formRight.length) {
+		$formRight.html(`<h3>${escapeHtml(message)}</h3>`);
+	}
 }
 
 export function handleBookingRateSelection(runtime, event) {
@@ -1020,6 +1200,7 @@ export function submitBookingReservationFlow(
 	{
 		buildReservationBookingData = null,
 		resolveCheckoutPostId = null,
+		validateReservationBooking = null,
 	} = {}
 ) {
 	event.preventDefault();
@@ -1034,10 +1215,34 @@ export function submitBookingReservationFlow(
 	const invoiceData = runtime.$roomsInvoice.data('invoice');
 	const currency = runtime.$roomsInvoice.data('currency');
 	const total = runtime.$roomsInvoice.data('total');
+	const totalFees = Number(runtime.$billCart.data('totalFees') || 0);
 	const bookingData = typeof buildReservationBookingData === 'function'
-		? buildReservationBookingData({ runtime, invoiceData }) || invoiceData
-		: invoiceData;
-	const booking = serializeBookingReservation(runtime.$reservationForm, bookingData);
+		? buildReservationBookingData({ runtime, invoiceData }) || {}
+		: {};
+	const formBooking = serializeBookingReservationForm(runtime.$reservationForm);
+	const subtotal = Array.isArray(invoiceData?.rooms)
+		? invoiceData.rooms.reduce((sum, room) => sum + Number(room.lineTotal || 0), 0)
+		: 0;
+	const booking = buildCanonicalBookingPayload({
+		formBooking,
+		invoiceData,
+		currency,
+		totalAll: subtotal,
+		totalFees,
+		grandTotal: Number(total || 0),
+		extraBookingData: bookingData,
+	});
+	const reservationValidationError = typeof validateReservationBooking === 'function'
+		? validateReservationBooking({ runtime, invoiceData, bookingData, booking }) || ''
+		: '';
+	const baseValidationError = getBookingReservationValidationMessage(invoiceData, booking);
+	const combinedValidationError = baseValidationError || reservationValidationError;
+
+	if (typeof combinedValidationError === 'string' && combinedValidationError.trim() !== '') {
+		setBookingFormLoading(runtime.$formLeft, runtime.$formRight, false);
+		showBookingSubmissionError(runtime.$formRight, combinedValidationError.trim());
+		return;
+	}
 	const postId = typeof resolveCheckoutPostId === 'function'
 		? resolveCheckoutPostId({ runtime, invoiceData, bookingData, booking })
 		: Number(runtime.config.id || runtime.config.post_id || 0);
@@ -1059,8 +1264,10 @@ export function submitBookingReservationFlow(
 				$roomsInvoice: runtime.$roomsInvoice,
 			});
 		})
-		.fail(() => {
+		.fail((jqXHR) => {
 			setBookingFormLoading(runtime.$formLeft, runtime.$formRight, false);
+			const message = jqXHR?.responseJSON?.data?.message || 'We could not prepare this booking.';
+			showBookingSubmissionError(runtime.$formRight, message);
 		});
 }
 
@@ -1070,6 +1277,7 @@ export function bindSharedBookingFlow(
 		buildReviewExtraFields = null,
 		buildReservationBookingData = null,
 		resolveCheckoutPostId = null,
+		validateReservationBooking = null,
 	} = {}
 ) {
 	runtime.$root.on('click', '.room-description-btn', (event) => {
@@ -1121,6 +1329,7 @@ export function bindSharedBookingFlow(
 		submitBookingReservationFlow(runtime, event, {
 			buildReservationBookingData,
 			resolveCheckoutPostId,
+			validateReservationBooking,
 		});
 	});
 }
@@ -1131,8 +1340,8 @@ export function buildPrepareBoldCheckoutRequestData({ postId = 0, currency = '',
 		current_url: currentUrl,
 		currency,
 		total,
-		checkin: booking.startDate || '',
-		checkout: booking.endDate || '',
+		checkin: booking?.stay?.startDate || booking.startDate || '',
+		checkout: booking?.stay?.endDate || booking.endDate || '',
 		postid: postId,
 		booking: JSON.stringify(booking),
 	};
